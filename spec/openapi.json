@@ -340,7 +340,7 @@
       "post": {
         "operationId": "sendEmail",
         "summary": "Send an email",
-        "description": "Queue a single email for delivery. The email is validated, queued, and sent asynchronously via the configured sending provider. Recipients on domains reserved for documentation and tests (example.com, example.net, example.org, and anything under .test, .example, .invalid or .localhost) are refused with 400; for test sends use an address at simulator.amazonses.com, such as success@simulator.amazonses.com.",
+        "description": "Queue a single email for delivery. The email is validated, queued, and sent asynchronously via the configured sending provider. Recipients on domains reserved for documentation and tests (example.com, example.net, example.org, and anything under .test, .example, .invalid or .localhost) are refused with 400; for test sends use an address at simulator.amazonses.com, such as success@simulator.amazonses.com. A key with limits is refused with 403 when the From is not one of its inboxes (code inbox_not_allowed) or a recipient is not on its allowlist (recipient_not_allowed, with recipients), and with 429 past its own send limit (key_send_limit).",
         "tags": [
           "Emails"
         ],
@@ -397,8 +397,38 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large - over a size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
             "content": {
               "application/json": {
                 "schema": {
@@ -438,7 +468,7 @@
       "post": {
         "operationId": "sendEmailBatch",
         "summary": "Send a batch of emails",
-        "description": "Queue up to 100 emails in a single request. The body is a JSON array of email objects, each using the same shape as the single-send endpoint. Validation runs on every item before any are queued \u2014 a malformed item rejects the whole batch with 400. Suppressed recipients (to, cc and bcc) are dropped per row; a row left with no deliverable To recipient is recorded with status \"failed\". The batch is accepted whole or not at all: every email is recorded and queued, or none is, so there is no partial success to reconcile. A 4xx means nothing was queued. After a 5xx or a lost response, retry with the same Idempotency-Key: you get the first answer if the batch was accepted, or a fresh attempt if it was not.",
+        "description": "Queue up to 100 emails in a single request. The body is a JSON array of email objects, each using the same shape as the single-send endpoint, attachments included. Validation runs on every item before any are queued: a malformed item rejects the whole batch with 400. Each item's attachments get the checks of POST /v1/emails (413 over a size limit, 422 for a file type Amazon SES blocks), and the error names the item by its index; all the attachments in one batch together can be at most 25 MB (413). Suppressed recipients (to, cc and bcc) are dropped per row; a row left with no deliverable To recipient is recorded with status \"failed\". The batch is accepted whole or not at all: every email is recorded and queued, or none is, so there is no partial success to reconcile. A 4xx means nothing was queued. After a 5xx or a lost response, retry with the same Idempotency-Key: you get the first answer if the batch was accepted, or a fresh attempt if it was not.",
         "tags": [
           "Emails"
         ],
@@ -495,6 +525,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -507,6 +547,16 @@
           },
           "409": {
             "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large - over a size limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -993,7 +1043,7 @@
       "get": {
         "operationId": "getEmailMetrics",
         "summary": "Retrieve email metrics",
-        "description": "Resend-compatible counts and rates over a date range, for transactional and broadcast email together. Leave dimensions out for one totals row; add period, domain, email or broadcast (email and broadcast cannot be combined) to break the numbers down. Each lifecycle timestamp counts in its own period. Sends where every recipient is the SES mailbox simulator are left out. Rates are percentages with one decimal. Open and click metrics need tracking on. Add include=providers for a breakdown by mailbox provider (Gmail, Outlook, iCloud, Yahoo, Proton, other). Requires the email:read scope.",
+        "description": "Resend-compatible counts and rates over a date range, for transactional and broadcast email together. Leave dimensions out for one totals row; add period, domain, email or broadcast (email and broadcast cannot be combined) to break the numbers down. Each lifecycle timestamp counts in its own period: sent by when the email was sent, bounced by when it bounced, and so on. Ranges are calendar dates in timezone (UTC by default), so the default \"last 7 days\" starts at midnight six days ago, while GET /v1/analytics?days=7 is a rolling 7 x 24 hours ending now; the two can disagree. Sends where every recipient is the SES mailbox simulator are left out. Rates are percentages with one decimal. bounce_rate counts hard bounces only, as SES does (bounced_hard: permanent plus undetermined); bounced_soft and soft_bounce_rate count transient bounces such as a full mailbox, and bounced counts both. Open and click metrics need tracking on. Add include=providers for a breakdown by mailbox provider (Gmail, Outlook, iCloud, Yahoo, Proton, other). Requires the email:read scope.",
         "tags": [
           "Emails"
         ],
@@ -1001,7 +1051,7 @@
           {
             "name": "start_date",
             "in": "query",
-            "description": "ISO 8601 date or datetime. A date means midnight in timezone. Defaults to 6 days before end_date.",
+            "description": "ISO 8601 date or datetime; a bare date means midnight in timezone (UTC by default), so start_date=2026-11-17 starts at 2026-11-17T00:00:00Z, not 7 x 24 hours before now. Default: midnight, in timezone, of the day six days before the last day in range, so with no dates the range is today so far plus the six whole days before it. For a rolling window that ends now, pass a datetime or use GET /v1/analytics?days=N.",
             "schema": {
               "type": "string"
             }
@@ -1009,7 +1059,7 @@
           {
             "name": "end_date",
             "in": "query",
-            "description": "ISO 8601 date (the whole day is included) or datetime. Future values are clamped to now. Defaults to now.",
+            "description": "ISO 8601 date or datetime; a bare date includes that whole day (up to the next midnight in timezone). Future values are clamped to now. Defaults to now. The range is start inclusive, end exclusive.",
             "schema": {
               "type": "string"
             }
@@ -1017,7 +1067,7 @@
           {
             "name": "timezone",
             "in": "query",
-            "description": "IANA time zone for dates and periods, e.g. America/New_York. Default UTC.",
+            "description": "IANA time zone for bare dates and periods, e.g. America/New_York. Default UTC.",
             "schema": {
               "type": "string"
             }
@@ -1114,11 +1164,13 @@
                     },
                     "start_date": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "The resolved start of the range, as a UTC instant (inclusive)"
                     },
                     "end_date": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "The resolved end of the range, as a UTC instant (exclusive)"
                     },
                     "timezone": {
                       "type": "string",
@@ -1901,7 +1953,7 @@
       "delete": {
         "operationId": "deleteReceivedEmail",
         "summary": "Delete a received email",
-        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope.",
+        "description": "Remove the team's copy of a received email and its attachments. Requires the inbound:delete scope and an owner or admin.",
         "tags": [
           "Receiving"
         ],
@@ -6824,7 +6876,7 @@
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
+        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them. New contacts count against the team's contact limit, the plan of the owner who pays for the team; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
         "tags": [
           "Contacts"
         ],
@@ -6942,7 +6994,7 @@
       "get": {
         "operationId": "listContacts",
         "summary": "List contacts",
-        "description": "Return contacts for the current account. Optional query parameters q, status, and limit support filtering.",
+        "description": "Return contacts for the current team. Optional query parameters q, status, and limit support filtering.",
         "tags": [
           "Contacts"
         ],
@@ -6982,6 +7034,14 @@
             "name": "segment_id",
             "in": "query",
             "description": "Filter contacts by manual segment",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topic_id",
+            "in": "query",
+            "description": "Not in Resend. Only contacts subscribed to this topic: their own opt-in, or the topic default when they never chose. Combine with status=subscribed for the contacts a topic broadcast can reach.",
             "schema": {
               "type": "string"
             }
@@ -7070,7 +7130,7 @@
       "get": {
         "operationId": "exportContacts",
         "summary": "Export contacts",
-        "description": "Export up to 10,000 contacts for the current account as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
+        "description": "Export up to 10,000 contacts for the current team as CSV or JSON. Optional status and disposable filtering match the list endpoint.",
         "tags": [
           "Contacts"
         ],
@@ -7178,7 +7238,7 @@
       "get": {
         "operationId": "listSegments",
         "summary": "List segments",
-        "description": "Return manual contact segments for the current account.",
+        "description": "Return manual contact segments for the current team.",
         "tags": [
           "Contacts"
         ],
@@ -8079,11 +8139,22 @@
                         "tier": {
                           "type": "string",
                           "example": "growth",
-                          "description": "The plan: free, starter, growth or scale."
+                          "description": "The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
+                        },
+                        "plan_status": {
+                          "type": "string",
+                          "enum": [
+                            "paid",
+                            "free",
+                            "none"
+                          ],
+                          "example": "paid",
+                          "description": "paid, free, or none for a team that has no plan yet and cannot send until it chooses one or is granted the free plan."
                         },
                         "status": {
                           "type": "string",
-                          "example": "active"
+                          "example": "active",
+                          "description": "The account of the user who created the key."
                         }
                       }
                     },
@@ -8160,7 +8231,7 @@
       "get": {
         "operationId": "getUsage",
         "summary": "Usage against the plan",
-        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and broadcast cap follow the team owner's plan and the domain limit the team's plan. Requires no scope.",
+        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. On a team, the email quota and the broadcast, segment and contact caps follow the team owner's plan and the domain limit the team's plan. Contacts and segments are counted per team. Requires no scope.",
         "tags": [
           "Account"
         ],
@@ -8830,7 +8901,7 @@
       "patch": {
         "operationId": "updateTeamMember",
         "summary": "Change a member's role or billing access",
-        "description": "Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). The owner who pays for a team with several owners keeps the owner role until they transfer ownership: changing it answers 409. Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope.",
+        "description": "Send role, can_manage_billing, or both. Owners and admins can change roles under the same rules as the Members page (an admin cannot touch an owner, a team keeps at least one owner). The owner who pays for a team with several owners keeps the owner role until they transfer ownership: changing it answers 409. Only an owner can change billing access. The member gets an email when their role changes. Requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
         "tags": [
           "Team"
         ],
@@ -8901,11 +8972,37 @@
             }
           },
           "403": {
-            "description": "Forbidden - domain not verified or insufficient permissions",
+            "description": "Forbidden. The caller may not change this member: their role does not allow it, or the calling API key reaches past its own access. code key_out_of_reach (scopes names what the member's keys have beyond the calling key; empty for an owner, or for a role above member), key_revoked or missing_scope (the calling key was revoked or lost team:manage while the request waited).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only remove or change members whose keys have no more access than itself. That member's keys also have: apikey:manage. Do this in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "key_out_of_reach",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -8960,7 +9057,7 @@
       "delete": {
         "operationId": "removeTeamMember",
         "summary": "Remove a member",
-        "description": "Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. The owner who pays for the team cannot be removed until they transfer ownership (409). Owner or admin only; requires the team:manage scope.",
+        "description": "Removes the person from the team and revokes their API keys for it. Team resources stay. You cannot remove yourself this way, and the last owner cannot be removed. The owner who pays for the team cannot be removed until they transfer ownership (409). Owner or admin only; requires the team:manage scope. Called with an API key, the member must be within the key's own access: every live key and connected app of the member has only scopes the calling key has, and the member is not an owner. A key never makes someone an admin or an owner. The dashboard is not limited this way.",
         "tags": [
           "Team"
         ],
@@ -9008,11 +9105,37 @@
             }
           },
           "403": {
-            "description": "Forbidden - domain not verified or insufficient permissions",
+            "description": "Forbidden. The caller may not change this member: their role does not allow it, or the calling API key reaches past its own access. code key_out_of_reach (scopes names what the member's keys have beyond the calling key; empty for an owner, or for a role above member), key_revoked or missing_scope (the calling key was revoked or lost team:manage while the request waited).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only remove or change members whose keys have no more access than itself. That member's keys also have: apikey:manage. Do this in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "key_out_of_reach",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -9156,7 +9279,7 @@
       "post": {
         "operationId": "createTeamInvite",
         "summary": "Invite someone to the team",
-        "description": "Emails an invitation link that is valid for 7 days. The person signs in with the invited address to accept. Inviting the same address again sends a fresh link. Needs a paid plan and a free seat. Limited to 20 invitations an hour per inviter and 3 an hour per address. Owner or admin only; requires the team:manage scope.",
+        "description": "Emails an invitation link that is valid for 7 days. The person signs in with the invited address to accept. Inviting the same address again sends a fresh link. Needs a paid plan and a free seat. Limited to 20 invitations an hour per inviter and 3 an hour per address. Owner or admin only; requires the team:manage scope. An API key can only invite members (403 key_out_of_reach for an admin); invite admins in the dashboard.",
         "tags": [
           "Team"
         ],
@@ -9219,11 +9342,37 @@
             }
           },
           "403": {
-            "description": "Forbidden - domain not verified or insufficient permissions",
+            "description": "Forbidden. The caller is not an owner or admin, the plan has no free seat, or an API key asked for an admin (code key_out_of_reach).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only remove or change members whose keys have no more access than itself. That member's keys also have: apikey:manage. Do this in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "key_out_of_reach",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -10206,6 +10355,671 @@
         "x-sdk-method": "remove"
       }
     },
+    "/v1/contacts/{id}/topics": {
+      "get": {
+        "operationId": "listContactTopics",
+        "summary": "List a contact's topics",
+        "description": "Every topic of the team with this contact's subscription: their own choice, or the topic default when they never chose (source and updated_at are null then). The contact can be named by id or email address. Resend-compatible. Requires the contact:read scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The contact ID or email address",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The contact's topics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactTopicList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "contacts",
+          "topics"
+        ],
+        "x-sdk-method": "list"
+      },
+      "patch": {
+        "operationId": "updateContactTopics",
+        "summary": "Update a contact's topics",
+        "description": "Opt the contact in to or out of topics. Topics not named keep what they had. An opt-in never overrides an unsubscribe from everything or a suppression. The body can also be the bare array, as in Resend's cURL example. Resend-compatible. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The contact ID or email address",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContactTopicsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "id"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "contact_topics"
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The contact ID"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "contacts",
+          "topics"
+        ],
+        "x-sdk-method": "update"
+      }
+    },
+    "/v1/topics": {
+      "get": {
+        "operationId": "listTopics",
+        "summary": "List topics",
+        "description": "Every topic of the team, oldest first. Resend-compatible. Requires the contact:read scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "responses": {
+          "200": {
+            "description": "The topics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "topics"
+        ],
+        "x-sdk-method": "list"
+      },
+      "post": {
+        "operationId": "createTopic",
+        "summary": "Create a topic",
+        "description": "Resend-compatible. default_subscription is the subscription of a contact that never chose: opt_in means every contact gets the topic's broadcasts unless they opt out; opt_out means nobody does unless they opt in. It cannot be changed later. Set subscribe_existing_contacts (not in Resend) on an opt_out topic to opt in every contact who is subscribed and not suppressed now. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTopicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Topic created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "topics"
+        ],
+        "x-sdk-method": "create"
+      }
+    },
+    "/v1/topics/{id}": {
+      "get": {
+        "operationId": "getTopic",
+        "summary": "Retrieve a topic",
+        "description": "Resend-compatible. Requires the contact:read scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The topic ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The topic",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "topics"
+        ],
+        "x-sdk-method": "get"
+      },
+      "patch": {
+        "operationId": "updateTopic",
+        "summary": "Update a topic",
+        "description": "Change the name, description or visibility. Only the fields sent change; default_subscription cannot be changed. Resend-compatible. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The topic ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTopicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Topic updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "topics"
+        ],
+        "x-sdk-method": "update"
+      },
+      "delete": {
+        "operationId": "deleteTopic",
+        "summary": "Delete a topic",
+        "description": "Delete a topic and every contact's choice about it. A topic that a form signs people up to, or that a broadcast not yet sent belongs to, cannot be deleted (409); sent broadcasts lose the label. Requires the contact:write scope.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The topic ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Topic deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedObject"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "topics"
+        ],
+        "x-sdk-method": "delete"
+      }
+    },
     "/v1/suppressions/batch/add": {
       "post": {
         "operationId": "addSuppressionsBatch",
@@ -10689,7 +11503,7 @@
       "delete": {
         "operationId": "deleteSuppression",
         "summary": "Delete a suppression",
-        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again.",
+        "description": "Remove a suppression. The address becomes eligible for future sends unless it is suppressed again. Requires the contact:write scope and an owner or admin.",
         "tags": [
           "Suppressions"
         ],
@@ -11255,7 +12069,7 @@
       "get": {
         "operationId": "getBroadcastAudience",
         "summary": "Preview a broadcast audience",
-        "description": "How many contacts a broadcast to all contacts, or to one segment, would reach after unsubscribes, suppressions and invalid addresses are skipped, plus the plan's broadcast allowance this month. Not in Resend. Requires the email:read scope.",
+        "description": "How many contacts a broadcast to all contacts, or to one segment, and optionally of one topic, would reach after unsubscribes, suppressions and invalid addresses are skipped, plus the plan's broadcast allowance this month. Not in Resend. Requires the email:read scope.",
         "tags": [
           "Broadcasts"
         ],
@@ -11264,6 +12078,14 @@
             "name": "segment_id",
             "in": "query",
             "description": "Preview one segment instead of all contacts",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topic_id",
+            "in": "query",
+            "description": "Count only contacts subscribed to this topic",
             "schema": {
               "type": "string"
             }
@@ -11701,6 +12523,16 @@
               }
             }
           },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden - domain not verified or insufficient permissions",
             "content": {
@@ -12111,6 +12943,16 @@
           },
           "401": {
             "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Plan limit reached - upgrade the plan to add more",
             "content": {
               "application/json": {
                 "schema": {
@@ -12941,7 +13783,7 @@
       "post": {
         "operationId": "addDomain",
         "summary": "Add a domain",
-        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified.",
+        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. Limited to 3 per hour per team (429 with Retry-After).",
         "tags": [
           "Domains"
         ],
@@ -13293,7 +14135,7 @@
       "patch": {
         "operationId": "updateDomainReceiving",
         "summary": "Turn inbound receiving on or off",
-        "description": "Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope.",
+        "description": "Enable or disable inbound email for a verified domain (paid plans). Returns the MX record to publish and the receiving status: disabled, pending, active or failed. Requires the domain:write scope and an owner or admin.",
         "tags": [
           "Domains",
           "Receiving"
@@ -13851,7 +14693,7 @@
       "post": {
         "operationId": "createApiKey",
         "summary": "Create API key",
-        "description": "Generate a new API key. The full key value is returned only once in the response. Store it securely.",
+        "description": "Generate a new API key. The full key value is returned only once in the response. Store it securely. Requires the apikey:manage scope when called with an API key. Called with an API key, the request may only reach keys with no more access than that key: a new or edited key gets only scopes the calling key has, never apikey:manage, and limits (inbox_ids, send limits, allowed_recipients) at least as tight as the calling key's; a key with scopes the calling key lacks, with fewer limits, or made by a member with a higher role than the calling key's creator, cannot be edited or revoked. The dashboard is not limited this way. Without scopes the new key gets the default set, so a calling key that lacks any of those must name the scopes.",
         "tags": [
           "API Keys"
         ],
@@ -13892,6 +14734,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. The caller is not a team owner or admin, or the calling API key reaches past its own access: code scope_not_grantable (scopes names what it may not grant), restriction_not_grantable (fields names the limits that would be looser than the calling key's), key_out_of_reach (the target key has the scopes named, fewer limits, or was made by a member with a higher role), expiring_key (a connected app's token cannot create keys), key_revoked or missing_scope (the calling key was revoked or lost apikey:manage while the request waited).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only grant scopes it has itself, and never apikey:manage. Not allowed: apikey:manage. Name fewer scopes, or create the key in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "scope_not_grantable",
+                        "restriction_not_grantable",
+                        "key_out_of_reach",
+                        "expiring_key",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "allowed_recipients"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -14002,7 +14892,7 @@
       "patch": {
         "operationId": "updateApiKey",
         "summary": "Update API key",
-        "description": "Rename a key or change its scopes. The secret is unchanged; scope changes apply on the key's next request. Requires the apikey:manage scope when called with an API key.",
+        "description": "Rename a key, change its scopes, set the category of its unlabelled SMTP mail (smtp_category), turn MCP confirmations on or off (mcp_confirmations), or change its limits (inbox_ids, send_limit_per_hour, send_limit_per_day, allowed_recipients; null clears one). The secret is unchanged; changes apply on the key's next request. For a connected app only mcp_confirmations and the limits can change, and the limits apply to the whole connection. Requires the apikey:manage scope when called with an API key. Called with an API key, the request may only reach keys with no more access than that key: a new or edited key gets only scopes the calling key has, never apikey:manage, and limits (inbox_ids, send limits, allowed_recipients) at least as tight as the calling key's; a key with scopes the calling key lacks, with fewer limits, or made by a member with a higher role than the calling key's creator, cannot be edited or revoked. The dashboard is not limited this way.",
         "tags": [
           "API Keys"
         ],
@@ -14034,6 +14924,56 @@
                       "type": "string"
                     },
                     "description": "Replaces the key's scopes"
+                  },
+                  "mcp_confirmations": {
+                    "type": "boolean",
+                    "description": "Not in Resend. Ask before broadcasts and bulk deletes: over MCP, a client that supports form elicitation (protocol 2026-07-28) asks the user to confirm send_broadcast, delete_domain and delete_contacts for 10 or more contacts. false: these tools run without asking, as for clients without elicitation; use it for agents that run unattended (claude -p, the Claude Agent SDK, scheduled runs) and would cancel every confirmation. Calls to the REST API are never asked. On a connected app it applies to every token of the connection. Defaults to true."
+                  },
+                  "smtp_category": {
+                    "type": "string",
+                    "enum": [
+                      "transactional",
+                      "marketing"
+                    ],
+                    "description": "Not in Resend. The category of mail sent over SMTP with this key when the message has no X-SMTPfast-Category header. transactional: no List-Unsubscribe header, and a recipient's marketing opt-out does not block it (use it for a key that only sends sign-in, password-reset and receipt mail, for example from Supabase Auth or Firebase). marketing: the one-click unsubscribe header and every opt-out apply (use it for newsletters). A message with an unsubscribe placeholder is always marketing. Sends through the HTTP API are not affected; they use the category field. Defaults to marketing. Never set transactional on a key that sends newsletters or promotions."
+                  },
+                  "inbox_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Limit the key to these inboxes. null: every inbox."
+                  },
+                  "send_limit_per_hour": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000,
+                    "description": "Emails per hour. null: no key limit."
+                  },
+                  "send_limit_per_day": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000,
+                    "description": "Emails per day. null: no key limit."
+                  },
+                  "allowed_recipients": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Addresses and @domain entries the key may send to. null: anyone."
                   }
                 }
               }
@@ -14046,24 +14986,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "keyPrefix": {
-                      "type": "string"
-                    },
-                    "scopes": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/ApiKey"
                 }
               }
             }
@@ -14089,11 +15012,49 @@
             }
           },
           "403": {
-            "description": "Forbidden - domain not verified or insufficient permissions",
+            "description": "Forbidden. The caller is not a team owner or admin, or the calling API key reaches past its own access: code scope_not_grantable (scopes names what it may not grant), restriction_not_grantable (fields names the limits that would be looser than the calling key's), key_out_of_reach (the target key has the scopes named, fewer limits, or was made by a member with a higher role), expiring_key (a connected app's token cannot create keys), key_revoked or missing_scope (the calling key was revoked or lost apikey:manage while the request waited).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only grant scopes it has itself, and never apikey:manage. Not allowed: apikey:manage. Name fewer scopes, or create the key in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "scope_not_grantable",
+                        "restriction_not_grantable",
+                        "key_out_of_reach",
+                        "expiring_key",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "allowed_recipients"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -14137,7 +15098,7 @@
       "delete": {
         "operationId": "revokeApiKey",
         "summary": "Revoke API key",
-        "description": "Permanently revoke an API key. Any requests using this key will be rejected immediately.",
+        "description": "Permanently revoke an API key. Any requests using this key will be rejected immediately. Requires the apikey:manage scope when called with an API key. Called with an API key, the request may only reach keys with no more access than that key: a new or edited key gets only scopes the calling key has, never apikey:manage, and limits (inbox_ids, send limits, allowed_recipients) at least as tight as the calling key's; a key with scopes the calling key lacks, with fewer limits, or made by a member with a higher role than the calling key's creator, cannot be edited or revoked. The dashboard is not limited this way.",
         "tags": [
           "API Keys"
         ],
@@ -14178,12 +15139,70 @@
               }
             }
           },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Invalid or missing API key",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. The caller is not a team owner or admin, or the calling API key reaches past its own access: code scope_not_grantable (scopes names what it may not grant), restriction_not_grantable (fields names the limits that would be looser than the calling key's), key_out_of_reach (the target key has the scopes named, fewer limits, or was made by a member with a higher role), expiring_key (a connected app's token cannot create keys), key_revoked or missing_scope (the calling key was revoked or lost apikey:manage while the request waited).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "An API key can only grant scopes it has itself, and never apikey:manage. Not allowed: apikey:manage. Name fewer scopes, or create the key in the dashboard."
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "scope_not_grantable",
+                        "restriction_not_grantable",
+                        "key_out_of_reach",
+                        "expiring_key",
+                        "key_revoked",
+                        "missing_scope"
+                      ]
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "apikey:manage"
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "allowed_recipients"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -14984,7 +16003,7 @@
       "post": {
         "operationId": "createWebhook",
         "summary": "Create webhook",
-        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur.",
+        "description": "Register a new webhook endpoint. SMTPfast will POST event payloads to this URL when the specified events occur. Webhooks need the Starter plan or higher (402 feature_not_in_plan on Free), and a team can have up to 5 (400 after that). Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -15193,7 +16212,7 @@
       "delete": {
         "operationId": "deleteWebhook",
         "summary": "Delete webhook",
-        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it.",
+        "description": "Remove a webhook endpoint. Its recorded deliveries are removed with it. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -15279,7 +16298,7 @@
       "put": {
         "operationId": "updateWebhook",
         "summary": "Update webhook",
-        "description": "Update the URL, events, or active status of an existing webhook endpoint.",
+        "description": "Update the URL, events, or active status of an existing webhook endpoint. Requires the webhook:write scope and an owner or admin.",
         "tags": [
           "Webhooks"
         ],
@@ -16517,7 +17536,7 @@
       "post": {
         "operationId": "createSignupForm",
         "summary": "Create a signup form",
-        "description": "Create a new signup form, including its confirmation sender and welcome email if you send them. After creation, the embed snippet at /api/forms/{id}/submit (HTML) or /api/forms/{id}/embed.js (JavaScript widget) can be used on third-party sites. Request keys are snake_case; the older camelCase keys are still accepted. Requires the form:write scope.",
+        "description": "Create a new signup form, including its confirmation sender and welcome email if you send them. After creation, embed it on any site with the dashboard's snippets: the widget (https://smtpfa.st/embed/forms-1.js, or a pinned version with an integrity hash) with a <div data-smtpfast-form=\"{id}\">, an iframe of https://smtpfa.st/f/{id}, or a plain HTML form posting to /api/forms/{id}/submit. Request keys are snake_case; the older camelCase keys are still accepted. Requires the form:write scope.",
         "tags": [
           "Forms"
         ],
@@ -18214,7 +19233,7 @@
       "post": {
         "operationId": "approvePendingSignup",
         "summary": "Approve a pending signup",
-        "description": "Confirm one pending signup without waiting for the link click. It becomes a contact, fires contact.subscribed and gets the welcome email if enabled. Approving one that is already confirmed returns 200 with already_confirmed. Returns 409 when the form is no longer active. Requires the form:write scope.",
+        "description": "Confirm one pending signup without waiting for the link click. It becomes a contact, fires contact.subscribed and gets the welcome email if enabled. Approving one that is already confirmed returns 200 with already_confirmed. Returns 409 when the form is no longer active, or when the address has unsubscribed or is suppressed since it signed up (the pending signup is then removed). Requires the form:write scope.",
         "tags": [
           "Forms"
         ],
@@ -18343,7 +19362,7 @@
       "get": {
         "operationId": "getAnalytics",
         "summary": "Get analytics",
-        "description": "Sending and deliverability totals for the account, plus a 30-day daily series. Pass days and/or domain to add a `window` object holding exact counts for that window and sending domain, aggregated in the database rather than sampled from the event log.",
+        "description": "Sending and deliverability totals for the account, plus a 30-day daily series. bounceRate counts hard bounces only, over the last 30 days; the bounces object has the hard and soft counts behind it. Pass days and/or domain to add a `window` object holding exact counts for that window and sending domain, aggregated in the database rather than sampled from the event log. Every window here is rolling and ends at the time of the request, in UTC: today is the last 24 hours, thisWeek the last 7 x 24 hours, bounces the last 30 x 24 hours, and window the last days x 24 hours (from = now minus days x 24 hours, not midnight). Only daily uses calendar days: 30 UTC dates ending today, with today still in progress. GET /v1/emails/metrics works on calendar dates instead, so the same \"last 7 days\" can differ between the two; see its start_date.",
         "tags": [
           "Analytics"
         ],
@@ -18351,7 +19370,7 @@
           {
             "name": "days",
             "in": "query",
-            "description": "Window in days (1-90) for the `window` block. Present in the response only when days or domain is given.",
+            "description": "Rolling window for the `window` block: the last days x 24 hours up to the time of the request (UTC), not from midnight. 1-90; the block is present only when days or domain is given.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -19591,7 +20610,7 @@
           "attachments": {
             "type": "array",
             "maxItems": 10,
-            "description": "Up to 10 files, base64 encoded, 25 MB per message in total. A content_id makes the part inline: reference it from the HTML as cid:<content_id>.",
+            "description": "Up to 10 files, base64 encoded, 10 MB each and 25 MB per message in total (413 over a limit). A content_id makes the part inline: reference it from the HTML as cid:<content_id>. On POST /v1/emails and on each batch item, a file whose name ends in an extension Amazon SES blocks (.exe, .bat, .js, .tmp and others; see https://docs.aws.amazon.com/ses/latest/dg/attachments.html) is refused with 422, and nothing is sent.",
             "items": {
               "type": "object",
               "required": [
@@ -19705,7 +20724,7 @@
           "tags": {
             "type": "array",
             "maxItems": 50,
-            "description": "Up to 50 name/value pairs, returned on events and webhooks and filterable in logs",
+            "description": "Up to 50 name/value pairs. Returned by GET /v1/emails/{id} and on log events, and filterable in logs with tag=name:value. Webhook payloads do not include them.",
             "items": {
               "type": "object",
               "required": [
@@ -19751,7 +20770,7 @@
               "marketing"
             ],
             "default": "marketing",
-            "description": "Defaults to marketing. Label receipts, password resets and other transactional mail transactional so a marketing opt-out does not block them; unlabelled mail is treated as marketing. Over SMTP, set the X-SMTPfast-Category header instead; it is removed before sending. An email whose html or text (for a template, the rendered body) contains an unsubscribe placeholder is always marketing. A marketing email carries the one-click List-Unsubscribe header and is not sent to anyone who unsubscribed. A transactional email has no List-Unsubscribe header and still goes to addresses whose suppression has scope marketing (a recipient's own unsubscribe, or a manual suppression created with scope marketing), but not to addresses with scope all: hard bounces, complaints, and manual suppressions, which block everything by default. Transactional means mail the recipient needs because of an action or account; labelling promotions transactional is not allowed. Any other value is refused with 400.",
+            "description": "Defaults to marketing. Label receipts, password resets and other transactional mail transactional so a marketing opt-out does not block them; unlabelled mail is treated as marketing. Over SMTP, set the X-SMTPfast-Category header instead; it is removed before sending. An SMTP message without the header takes the category set on its API key (smtp_category). An email whose html or text (for a template, the rendered body) contains an unsubscribe placeholder is always marketing. A marketing email carries the one-click List-Unsubscribe header and is not sent to anyone who unsubscribed. A transactional email has no List-Unsubscribe header and still goes to addresses whose suppression has scope marketing (a recipient's own unsubscribe, or a manual suppression created with scope marketing), but not to addresses with scope all: hard bounces, complaints, and manual suppressions, which block everything by default. Transactional means mail the recipient needs because of an action or account; labelling promotions transactional is not allowed. Any other value is refused with 400.",
             "example": "transactional"
           },
           "track_clicks": {
@@ -19771,7 +20790,7 @@
           },
           "text": {
             "type": "string",
-            "description": "Plain text fallback body. Supports the same `{{unsubscribe_url}}` placeholder as the HTML body.",
+            "description": "Plain text fallback body. Supports the same `{{unsubscribe_url}}` placeholder as the HTML body. When left out, a text part is generated from the html: from its first 512 KB (524,288 characters), with a closing line that points to the HTML version when it is longer.",
             "example": "Hello! (plain text fallback)"
           }
         }
@@ -19786,6 +20805,36 @@
           "id": {
             "type": "string",
             "example": "email_abc123"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Not in Resend. Present only when the send was accepted with something to check. category_not_set: the request had no category (and no X-SMTPfast-Category header), so the email was sent as marketing, with a one-click unsubscribe link.",
+            "items": {
+              "$ref": "#/components/schemas/SendWarning"
+            }
+          }
+        }
+      },
+      "SendWarning": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "category_not_set"
+          },
+          "message": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "description": "Batch sends only: the indexes of the items the warning is about, in request order.",
+            "items": {
+              "type": "integer"
+            }
           }
         }
       },
@@ -20194,7 +21243,7 @@
       },
       "BatchSendRequest": {
         "type": "array",
-        "description": "JSON array of email objects (1 to 100). Each item accepts the same fields as POST /v1/emails.",
+        "description": "JSON array of email objects (1 to 100). Each item accepts the same fields as POST /v1/emails, attachments included, with the same per-message limits. All the attachments in one batch together can be at most 25 MB.",
         "minItems": 1,
         "maxItems": 100,
         "items": {
@@ -20278,6 +21327,13 @@
                   "example": "email_abc123"
                 }
               }
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Present only when there is something to check. category_not_set lists in items the emails sent without a category, which went out as marketing.",
+            "items": {
+              "$ref": "#/components/schemas/SendWarning"
             }
           }
         }
@@ -20547,17 +21603,17 @@
           "contact_limit": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit, with any override for the account"
+            "description": "The team's contact limit: the plan of the owner who pays for the team, with any override for that owner"
           },
           "contact_limit_base": {
             "type": "integer",
             "example": 50000,
-            "description": "The plan's contact limit without overrides"
+            "description": "The team's plan contact limit without overrides"
           },
           "tier": {
             "type": "string",
             "example": "growth",
-            "description": "The plan: free, starter, growth or scale."
+            "description": "The team's plan (its paying owner's): free, starter, growth or scale."
           }
         }
       },
@@ -21291,6 +22347,14 @@
           "audience_meta": {
             "$ref": "#/components/schemas/AudienceMeta"
           },
+          "topic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Resend-compatible. Only contacts subscribed to this topic get the broadcast (their own opt-in, or the topic default), and its unsubscribe link and one-click header remove that topic only. Contacts who unsubscribed from everything and suppressed addresses are always left out. Omit it, or send null, to send to every subscribed contact in the audience.",
+            "example": "clx_topic123"
+          },
           "template_id": {
             "type": "string",
             "description": "Not in Resend, and only on create (PATCH ignores it). Start from a template (id or alias): its current content, as the template editor shows it, is copied into the new draft, with declared fallbacks written inline. Fields sent alongside win. name defaults to the template's name.",
@@ -21298,8 +22362,8 @@
           },
           "from": {
             "type": "string",
-            "format": "email",
-            "example": "updates@example.com"
+            "description": "Sender on a verified domain. Give it a display name, \"Acme <updates@example.com>\": without one most inboxes, Gmail among them, show the local part (\"updates\") as the sender, and the response carries a from_name_missing warning.",
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -21326,7 +22390,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "HTML body, at most 100,000 characters. HTML with merge tags is parsed to place each value, so it must stay within 131,072 characters, 10,000 tags, 300 merge tags, 256 levels of nesting and 256 attributes on one element, without heavily misplaced markup. Over that, saving or sending it answers 422 with code html_too_complex."
           },
           "text": {
             "type": [
@@ -21454,12 +22519,19 @@
             ],
             "description": "The segment the broadcast goes to when audience is segment, otherwise null"
           },
+          "topic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The topic the broadcast belongs to: only contacts subscribed to it get it, and its unsubscribe link removes that topic only. null: every subscribed contact in the audience."
+          },
           "from": {
             "type": [
               "string",
               "null"
             ],
-            "example": "updates@example.com"
+            "example": "Acme <updates@example.com>"
           },
           "reply_to": {
             "type": [
@@ -21604,6 +22676,13 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Not in Resend. Create, update and send responses only, and only when there is something to check. from_name_missing: the from address has no display name, so recipients see its local part as the sender. Nothing is blocked.",
+            "items": {
+              "$ref": "#/components/schemas/SendWarning"
+            }
           }
         }
       },
@@ -21873,7 +22952,18 @@
           },
           "bounced": {
             "type": "integer",
+            "description": "Every bounce, hard plus soft.",
             "example": 9
+          },
+          "hard_bounced": {
+            "type": "integer",
+            "description": "Bounces SES marked Permanent or Undetermined: the address does not exist or does not take mail.",
+            "example": 4
+          },
+          "soft_bounced": {
+            "type": "integer",
+            "description": "Bounces SES marked Transient: a temporary failure such as a full mailbox.",
+            "example": 5
           },
           "complained": {
             "type": "integer",
@@ -21905,7 +22995,18 @@
           },
           "bounce_rate": {
             "type": "number",
-            "example": 0.7
+            "description": "Hard bounces only, as SES counts them: the same as hard_bounce_rate. Percent of recipients not skipped.",
+            "example": 0.3
+          },
+          "hard_bounce_rate": {
+            "type": "number",
+            "description": "hard_bounced as a percent of recipients not skipped.",
+            "example": 0.3
+          },
+          "soft_bounce_rate": {
+            "type": "number",
+            "description": "soft_bounced as a percent of recipients not skipped. Not part of bounce_rate.",
+            "example": 0.4
           }
         }
       },
@@ -21960,7 +23061,18 @@
           },
           "bounced": {
             "type": "integer",
+            "description": "Every bounce, hard plus soft.",
             "example": 9
+          },
+          "hard_bounced": {
+            "type": "integer",
+            "description": "Bounces SES marked Permanent or Undetermined.",
+            "example": 4
+          },
+          "soft_bounced": {
+            "type": "integer",
+            "description": "Bounces SES marked Transient, such as a full mailbox.",
+            "example": 5
           },
           "complained": {
             "type": "integer",
@@ -21997,8 +23109,16 @@
               "number",
               "null"
             ],
-            "description": "bounced / (delivered + bounced).",
-            "example": 1.12
+            "description": "hard_bounced / (delivered + bounced): hard bounces only, as SES counts them.",
+            "example": 0.5
+          },
+          "soft_bounce_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "soft_bounced / (delivered + bounced). Not part of bounce_rate.",
+            "example": 0.62
           },
           "complaint_rate": {
             "type": [
@@ -22129,7 +23249,7 @@
           "html": {
             "type": "string",
             "maxLength": 100000,
-            "description": "The HTML body. Variables are written {{{KEY}}}, optionally with an inline fallback: {{{KEY|default}}}."
+            "description": "The HTML body. Variables are written {{{KEY}}}, optionally with an inline fallback: {{{KEY|default}}}. HTML with merge tags is parsed to place each value, so it must stay within 131,072 characters, 10,000 tags, 300 merge tags, 256 levels of nesting and 256 attributes on one element, without heavily misplaced markup. Over that, saving or sending it answers 422 with code html_too_complex."
           },
           "text": {
             "type": [
@@ -22232,7 +23352,7 @@
               "null"
             ],
             "maxLength": 100000,
-            "description": "The HTML body. Variables are written {{{KEY}}}, optionally with an inline fallback: {{{KEY|default}}}."
+            "description": "The HTML body. Variables are written {{{KEY}}}, optionally with an inline fallback: {{{KEY|default}}}. HTML with merge tags is parsed to place each value, so it must stay within 131,072 characters, 10,000 tags, 300 merge tags, 256 levels of nesting and 256 attributes on one element, without heavily misplaced markup. Over that, saving or sending it answers 422 with code html_too_complex."
           },
           "text": {
             "type": [
@@ -22709,6 +23829,22 @@
             "example": null,
             "description": "Create, retrieve and update return it; list items leave it out."
           },
+          "topic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": null,
+            "description": "The topic a signup subscribes the contact to, or null."
+          },
+          "consent_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": null,
+            "description": "Shown under the form and stored with each topic opt-in."
+          },
           "welcome_stats": {
             "type": "object",
             "description": "Welcome emails sent and skipped for this form, and how many were delivered, opened and clicked. List items leave it out.",
@@ -23089,6 +24225,21 @@
             ],
             "maxLength": 50000,
             "description": "Welcome email body as Markdown."
+          },
+          "topic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A signup subscribes the contact to this topic only. Existing contacts can sign up too, and nothing else about them changes; a contact who unsubscribed from everything stays unsubscribed. null removes the topic, and the form adds contacts to the list as before."
+          },
+          "consent_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Shown under the form and stored with each topic opt-in."
           }
         }
       },
@@ -23195,6 +24346,21 @@
             ],
             "maxLength": 50000,
             "description": "Welcome email body as Markdown."
+          },
+          "topic_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A signup subscribes the contact to this topic only. Existing contacts can sign up too, and nothing else about them changes; a contact who unsubscribed from everything stays unsubscribed. null removes the topic, and the form adds contacts to the list as before."
+          },
+          "consent_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Shown under the form and stored with each topic opt-in."
           }
         }
       },
@@ -23311,7 +24477,11 @@
               "failed"
             ],
             "example": "pending",
-            "description": "GET /v1/domains/{id} answers pending for a verified domain whose required records are no longer live."
+            "description": "The stored status, which gates sending: verified once DKIM and the email provider identity are verified. POST /v1/domains/{id}/verify and the background check update it. A required record that is not live right now does not change it; dns_live, verification_phase and each record's live_check show that."
+          },
+          "dns_live": {
+            "type": "boolean",
+            "description": "GET /v1/domains/{id} only. True when every required record (DKIM, SPF, DMARC, MAIL FROM) matches a live lookup at the domain's own nameservers. A verified domain with dns_live false still sends; fix the records each live_check marks."
           },
           "receiving": {
             "type": "object",
@@ -23390,6 +24560,33 @@
             "type": "string",
             "example": "verified"
           },
+          "dkim_health": {
+            "type": "object",
+            "description": "GET /v1/domains/{id} only. The background check of a verified domain's DKIM. failing once the DKIM CNAMEs or the email provider's DKIM status have failed every check for 3 days; a check that passes clears it. A warning only: it does not change status or stop sending.",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "failing"
+                ],
+                "example": "ok"
+              },
+              "failing_since": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "First failed check of the current run"
+              },
+              "failed_checks": {
+                "type": "integer",
+                "example": 0,
+                "description": "Failed checks in a row"
+              }
+            }
+          },
           "spf_status": {
             "type": "string",
             "example": "verified"
@@ -23442,7 +24639,7 @@
           },
           "events": {
             "type": "array",
-            "description": "The verification steps and when each was done",
+            "description": "The verification steps. `at` is set for the steps with a recorded time (added and verified) and null for the others.",
             "items": {
               "type": "object",
               "properties": {
@@ -23597,11 +24794,67 @@
             "items": {
               "type": "string"
             },
-            "description": "Optional list of scopes to restrict the key. Available: email:send, email:read, domain:read, domain:write, contact:read, contact:write, form:read, form:write, webhook:read, webhook:write, logs:read, inbound:read, inbound:delete, team:read, team:manage, billing:read, billing:manage, apikey:manage. If omitted the key gets the default set: everything except logs:read, inbound:read, inbound:delete, team:read, team:manage, billing:read, billing:manage and apikey:manage. Listing, creating or revoking keys through the API requires apikey:manage.",
+            "description": "Optional list of scopes to restrict the key. Available: email:send, email:read, domain:read, domain:write, contact:read, contact:write, form:read, form:write, webhook:read, webhook:write, logs:read, inbound:read, inbound:delete, team:read, team:manage, billing:read, billing:manage, apikey:manage. If omitted the key gets the default set: everything except logs:read, inbound:read, inbound:delete, team:read, team:manage, billing:read, billing:manage and apikey:manage. Listing, creating or revoking keys through the API requires apikey:manage, and a key can only give a new key scopes it has itself, never apikey:manage.",
             "example": [
               "email:send",
               "domain:read"
             ]
+          },
+          "mcp_confirmations": {
+            "type": "boolean",
+            "default": true,
+            "description": "Not in Resend. Ask before broadcasts and bulk deletes: over MCP, a client that supports form elicitation (protocol 2026-07-28) asks the user to confirm send_broadcast, delete_domain and delete_contacts for 10 or more contacts. false: these tools run without asking, as for clients without elicitation; use it for agents that run unattended (claude -p, the Claude Agent SDK, scheduled runs) and would cancel every confirmation. Calls to the REST API are never asked. On a connected app it applies to every token of the connection. Defaults to true."
+          },
+          "smtp_category": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "marketing"
+            ],
+            "default": "marketing",
+            "description": "Not in Resend. The category of mail sent over SMTP with this key when the message has no X-SMTPfast-Category header. transactional: no List-Unsubscribe header, and a recipient's marketing opt-out does not block it (use it for a key that only sends sign-in, password-reset and receipt mail, for example from Supabase Auth or Firebase). marketing: the one-click unsubscribe header and every opt-out apply (use it for newsletters). A message with an unsubscribe placeholder is always marketing. Sends through the HTTP API are not affected; they use the category field. Defaults to marketing. Never set transactional on a key that sends newsletters or promotions."
+          },
+          "inbox_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The inboxes the key is limited to: it reads, drafts and sends only for them, and sends only from their addresses. null or left out: every inbox. Called with an API key, any limit left out copies the calling key's own, and a looser one is refused (restriction_not_grantable)."
+          },
+          "send_limit_per_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per hour, on top of the plan limits. null: no key limit."
+          },
+          "send_limit_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per day, on top of the plan limits. null: no key limit."
+          },
+          "allowed_recipients": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "ops@example.com",
+              "@customer.example"
+            ],
+            "description": "Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone."
           }
         }
       },
@@ -23619,11 +24872,11 @@
           },
           "key": {
             "type": "string",
-            "example": "sf_live_abc123def456..."
+            "example": "sf_3f9a1c7e5b2d8a40c6e1f9b3d7a2c5e8..."
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -23631,9 +24884,63 @@
               "type": "string"
             },
             "example": [
-              "emails:send",
-              "domains:read"
+              "email:send",
+              "domain:read"
             ]
+          },
+          "mcp_confirmations": {
+            "type": "boolean",
+            "description": "Whether MCP asks before broadcasts and bulk deletes made with this key"
+          },
+          "smtp_category": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "marketing"
+            ],
+            "description": "The category of unlabelled SMTP mail sent with this key"
+          },
+          "inbox_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The inboxes the key is limited to: it reads, drafts and sends only for them, and sends only from their addresses. Contacts, webhooks, metrics, clicked links, analytics, broadcasts and template changes answer 403 key_restricted to such a key. null: every inbox."
+          },
+          "send_limit_per_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per hour, on top of the plan limits. null: no key limit."
+          },
+          "send_limit_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per day, on top of the plan limits. null: no key limit."
+          },
+          "allowed_recipients": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "ops@example.com",
+              "@customer.example"
+            ],
+            "description": "Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone."
           },
           "created_at": {
             "type": "string",
@@ -23757,7 +25064,7 @@
           },
           "prefix": {
             "type": "string",
-            "example": "sf_live_a"
+            "example": "sf_3f9a1c7e5"
           },
           "scopes": {
             "type": "array",
@@ -23768,6 +25075,60 @@
               "email:send",
               "domain:read"
             ]
+          },
+          "mcp_confirmations": {
+            "type": "boolean",
+            "description": "Whether MCP asks before broadcasts and bulk deletes made with this key"
+          },
+          "smtp_category": {
+            "type": "string",
+            "enum": [
+              "transactional",
+              "marketing"
+            ],
+            "description": "The category of unlabelled SMTP mail sent with this key"
+          },
+          "inbox_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The inboxes the key is limited to: it reads, drafts and sends only for them, and sends only from their addresses. Contacts, webhooks, metrics, clicked links, analytics, broadcasts and template changes answer 403 key_restricted to such a key. null: every inbox."
+          },
+          "send_limit_per_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per hour, on top of the plan limits. null: no key limit."
+          },
+          "send_limit_per_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Emails the key may send per day, on top of the plan limits. null: no key limit."
+          },
+          "allowed_recipients": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "ops@example.com",
+              "@customer.example"
+            ],
+            "description": "Exact addresses and @domain entries the key may send to (To, Cc and Bcc); @domain does not cover subdomains. null: anyone."
           },
           "created_at": {
             "type": "string",
@@ -23809,8 +25170,7 @@
       "CreateWebhookRequest": {
         "type": "object",
         "required": [
-          "url",
-          "events"
+          "url"
         ],
         "properties": {
           "url": {
@@ -23848,7 +25208,7 @@
                 "inbox.thread.unassigned"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Leave it out to subscribe to every event. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -23903,7 +25263,7 @@
                 "inbox.thread.unassigned"
               ]
             },
-            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names.",
+            "description": "List of event types to subscribe to. Legacy unprefixed email aliases are accepted and normalized to Resend-style email.* event names. An unknown name is refused with 400, and the error names it.",
             "example": [
               "email.delivered",
               "email.bounced"
@@ -23984,7 +25344,7 @@
             "format": "date-time"
           },
           "payload": {
-            "description": "The body that was sent, parsed as JSON"
+            "description": "The body that was sent, parsed as JSON: { type, data, timestamp }. In email events data.to is every To address of the email; email.bounced adds bounced_recipients and email.complained adds complained_recipients, the addresses Amazon SES reported."
           }
         }
       },
@@ -24515,12 +25875,12 @@
           },
           "today": {
             "type": "integer",
-            "description": "Emails sent in the last 24 hours",
+            "description": "Emails sent in the last 24 hours (rolling, ending now; not since midnight)",
             "example": 312
           },
           "thisWeek": {
             "type": "integer",
-            "description": "Emails sent in the last 7 days",
+            "description": "Emails sent in the last 7 x 24 hours (rolling, ending now; not calendar days)",
             "example": 2190
           },
           "delivered": {
@@ -24530,6 +25890,7 @@
           },
           "bounced": {
             "type": "integer",
+            "description": "Emails with status bounced, hard or soft, all time",
             "example": 402
           },
           "complained": {
@@ -24564,12 +25925,55 @@
           "bounceRate": {
             "type": "number",
             "format": "float",
-            "description": "bounced / (sent - awaitingReport), as a percentage",
-            "example": 1.7
+            "description": "Hard bounce rate over the last 30 days, as a percentage: the same as bounces.hardRate. Hard bounces only, as SES counts them; soft bounces are in bounces.soft.",
+            "example": 0.6
+          },
+          "bounces": {
+            "type": "object",
+            "description": "Bounces over a rolling window (the last 30 days), counted by when each email was sent. A hard bounce is one SES marked Permanent or Undetermined: the address does not exist or does not take mail. A soft bounce is Transient, a temporary failure such as a full mailbox, and is not part of the bounce rate. A past bounce stays counted even if the address was later unsubscribed or suppressed.",
+            "properties": {
+              "days": {
+                "type": "integer",
+                "description": "Window length in days",
+                "example": 30
+              },
+              "from": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window: the time of the request minus 30 x 24 hours"
+              },
+              "reported": {
+                "type": "integer",
+                "description": "Emails sent in the window with a delivery or bounce report: the rates are over this",
+                "example": 10840
+              },
+              "hard": {
+                "type": "integer",
+                "description": "Hard-bounced emails sent in the window",
+                "example": 65
+              },
+              "soft": {
+                "type": "integer",
+                "description": "Soft-bounced emails sent in the window",
+                "example": 212
+              },
+              "hardRate": {
+                "type": "number",
+                "format": "float",
+                "description": "hard / reported, as a percentage",
+                "example": 0.6
+              },
+              "softRate": {
+                "type": "number",
+                "format": "float",
+                "description": "soft / reported, as a percentage",
+                "example": 2
+              }
+            }
           },
           "daily": {
             "type": "array",
-            "description": "Last 30 days, bucketed by the UTC day each email was sent",
+            "description": "30 UTC calendar dates ending today (today is still in progress), bucketed by the UTC day each email was sent",
             "items": {
               "type": "object",
               "properties": {
@@ -24618,13 +26022,13 @@
               "tier": {
                 "type": "string",
                 "example": "growth",
-                "description": "The plan: free, starter, growth or scale."
+                "description": "The team's plan: free, starter, growth or scale. sent and limit are the quota of the owner who pays for the team, which every member's sends count against; delivered and bounced count the caller's own emails."
               }
             }
           },
           "window": {
             "type": "object",
-            "description": "Present when days or domain is passed",
+            "description": "Present when days or domain is passed. A rolling window from now minus days x 24 hours to now, in UTC. sent and delivered count emails by when they were sent, failed by when they were created, and the bounce and complaint counts by when the report arrived.",
             "properties": {
               "days": {
                 "type": "integer",
@@ -24632,11 +26036,13 @@
               },
               "from": {
                 "type": "string",
-                "format": "date-time"
+                "format": "date-time",
+                "description": "Start of the window: to minus days x 24 hours"
               },
               "to": {
                 "type": "string",
-                "format": "date-time"
+                "format": "date-time",
+                "description": "End of the window: the time of the request"
               },
               "domain": {
                 "type": [
@@ -24654,10 +26060,12 @@
                     "type": "integer"
                   },
                   "hard_bounced": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Bounce events SES marked Permanent or Undetermined, not counting refusals by the SES account-level suppression list"
                   },
                   "soft_bounced": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Bounce events SES marked Transient"
                   },
                   "complained": {
                     "type": "integer"
@@ -25511,6 +26919,371 @@
               "null"
             ],
             "description": "A link to the PDF"
+          }
+        }
+      },
+      "TopicSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "default_subscription",
+          "visibility",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "clx_topic123"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "Product updates"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "example": "New features, about once a month"
+          },
+          "default_subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
+            ],
+            "description": "The subscription of a contact that never chose. Fixed at creation."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "public: on every contact's preference page. private: only on the page of contacts opted in."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Topic": {
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "name",
+          "description",
+          "default_subscription",
+          "visibility",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "topic"
+          },
+          "id": {
+            "type": "string",
+            "example": "clx_topic123"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "Product updates"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "example": "New features, about once a month"
+          },
+          "default_subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
+            ],
+            "description": "The subscription of a contact that never chose. Fixed at creation."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "public: on every contact's preference page. private: only on the page of contacts opted in."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subscribed_contacts": {
+            "type": "integer",
+            "description": "Create only, when subscribe_existing_contacts was true: how many contacts were opted in."
+          }
+        }
+      },
+      "TopicList": {
+        "type": "object",
+        "required": [
+          "object",
+          "has_more",
+          "data",
+          "total",
+          "topic_limit",
+          "subscribed_contacts"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "list"
+          },
+          "has_more": {
+            "type": "boolean",
+            "example": false,
+            "description": "Always false: every topic is in one page"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopicSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "example": 2
+          },
+          "topic_limit": {
+            "type": "integer",
+            "example": 50
+          },
+          "subscribed_contacts": {
+            "type": "integer",
+            "example": 1200,
+            "description": "Contacts subscribed and not suppressed now: what subscribe_existing_contacts would opt in to a new topic."
+          }
+        }
+      },
+      "CreateTopicRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "default_subscription"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "Product updates"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "example": "New features, about once a month"
+          },
+          "default_subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
+            ],
+            "description": "The subscription of a contact that never chose. Fixed at creation."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "public: on every contact's preference page. private: only on the page of contacts opted in.",
+            "default": "private"
+          },
+          "subscribe_existing_contacts": {
+            "type": "boolean",
+            "default": false,
+            "description": "Not in Resend. Only with default_subscription opt_out: opt in every contact who is subscribed and not suppressed now."
+          }
+        }
+      },
+      "UpdateTopicRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "Product updates"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "example": "New features, about once a month"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "public: on every contact's preference page. private: only on the page of contacts opted in."
+          }
+        }
+      },
+      "ContactTopic": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "subscription",
+          "default_subscription",
+          "visibility",
+          "source",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The topic ID"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
+            ],
+            "description": "The contact's choice, else the topic default"
+          },
+          "default_subscription": {
+            "type": "string",
+            "enum": [
+              "opt_in",
+              "opt_out"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "api",
+              "dashboard",
+              "form",
+              "unsubscribe_link",
+              "preference_page",
+              "backfill",
+              null
+            ],
+            "description": "Where the contact's choice was made; null when the default applies"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the contact chose; null when the default applies"
+          }
+        }
+      },
+      "ContactTopicList": {
+        "type": "object",
+        "required": [
+          "object",
+          "has_more",
+          "data",
+          "total"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "list"
+          },
+          "has_more": {
+            "type": "boolean",
+            "example": false
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactTopic"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "UpdateContactTopicsRequest": {
+        "type": "object",
+        "required": [
+          "topics"
+        ],
+        "properties": {
+          "topics": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "subscription"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The topic ID"
+                },
+                "subscription": {
+                  "type": "string",
+                  "enum": [
+                    "opt_in",
+                    "opt_out"
+                  ]
+                }
+              }
+            }
           }
         }
       }
