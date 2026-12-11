@@ -115,6 +115,14 @@ class EmailsResource(_SyncResource):
         """List clicked links. `GET /v1/emails/clicked-links`"""
         return self._core.request("GET", "/v1/emails/clicked-links", path_params=None, query={"days": days, "domain_id": domain_id, "url": url}, body=None, options=options)  # type: ignore[no-any-return]
 
+    def validate(self, params: ValidateEmailParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> EmailValidation:
+        """Validate an email address. `POST /v1/emails/validate`"""
+        return self._core.request("POST", "/v1/emails/validate", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+    def validate_batch(self, params: ValidateEmailBatchParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> EmailValidationList:
+        """Validate up to 100 addresses. `POST /v1/emails/validate/batch`"""
+        return self._core.request("POST", "/v1/emails/validate/batch", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
 
 class InboxesThreadsNotesResource(_SyncResource):
     """`client.inboxes.threads.notes`"""
@@ -331,16 +339,29 @@ class ContactsSegmentsResource(_SyncResource):
         return self._core.request("DELETE", "/v1/contacts/{id}/segments/{segment_id}", path_params={"id": id, "segment_id": segment_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class ContactsTopicsResource(_SyncResource):
+    """`client.contacts.topics`"""
+
+    def list(self, id: str, *, options: RequestOptions | None = None) -> ContactTopicList:
+        """List a contact's topics. `GET /v1/contacts/{id}/topics`"""
+        return self._core.request("GET", "/v1/contacts/{id}/topics", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def update(self, id: str, params: UpdateContactTopicsRequest, *, options: RequestOptions | None = None) -> UpdateContactTopicsResponse:
+        """Update a contact's topics. `PATCH /v1/contacts/{id}/topics`"""
+        return self._core.request("PATCH", "/v1/contacts/{id}/topics", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+
 class ContactsResource(_SyncResource):
     """`client.contacts`"""
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
         self.segments = ContactsSegmentsResource(core)
+        self.topics = ContactsTopicsResource(core)
 
-    def list(self, *, q: str | None = None, status: Literal["all", "subscribed", "unsubscribed"] | None = None, disposable: bool | None = None, segment_id: str | None = None, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ContactList:
+    def list(self, *, q: str | None = None, status: Literal["all", "subscribed", "unsubscribed"] | None = None, disposable: bool | None = None, segment_id: str | None = None, topic_id: str | None = None, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ContactList:
         """List contacts. `GET /v1/contacts`"""
-        return self._core.request("GET", "/v1/contacts", path_params=None, query={"q": q, "status": status, "disposable": disposable, "segment_id": segment_id, "limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
+        return self._core.request("GET", "/v1/contacts", path_params=None, query={"q": q, "status": status, "disposable": disposable, "segment_id": segment_id, "topic_id": topic_id, "limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
 
     def create(self, params: CreateContactParams, *, options: RequestOptions | None = None) -> CreateContactResponse:
         """Create a contact. `POST /v1/contacts`"""
@@ -518,6 +539,130 @@ class BillingResource(_SyncResource):
         return self._core.request("GET", "/v1/billing", path_params=None, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class TopicsResource(_SyncResource):
+    """`client.topics`"""
+
+    def list(self, *, options: RequestOptions | None = None) -> TopicList:
+        """List topics. `GET /v1/topics`"""
+        return self._core.request("GET", "/v1/topics", path_params=None, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def create(self, params: CreateTopicRequest, *, options: RequestOptions | None = None) -> Topic:
+        """Create a topic. `POST /v1/topics`"""
+        return self._core.request("POST", "/v1/topics", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def get(self, id: str, *, options: RequestOptions | None = None) -> Topic:
+        """Retrieve a topic. `GET /v1/topics/{id}`"""
+        return self._core.request("GET", "/v1/topics/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def update(self, id: str, params: UpdateTopicRequest, *, options: RequestOptions | None = None) -> Topic:
+        """Update a topic. `PATCH /v1/topics/{id}`"""
+        return self._core.request("PATCH", "/v1/topics/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def delete(self, id: str, *, options: RequestOptions | None = None) -> DeletedObject:
+        """Delete a topic. `DELETE /v1/topics/{id}`"""
+        return self._core.request("DELETE", "/v1/topics/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class EventsResource(_SyncResource):
+    """`client.events`"""
+
+    def list(self, *, contact_id: str | None = None, email: str | None = None, name: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListEventsResponse:
+        """List events. `GET /v1/events`"""
+        return self._core.request("GET", "/v1/events", path_params=None, query={"contact_id": contact_id, "email": email, "name": name, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, contact_id: str | None = None, email: str | None = None, name: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> Iterator[ContactEvent]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/events", path_params=None, query={"contact_id": contact_id, "email": email, "name": name, "limit": limit, "after": after}, body=None, options=options)
+
+    def create(self, params: SendEventRequest, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> CreateEventResponse:
+        """Send an event. `POST /v1/events`"""
+        return self._core.request("POST", "/v1/events", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+    def send(self, params: SendEventRequest, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> SendEventResponse:
+        """Send an event (Resend path). `POST /v1/events/send`"""
+        return self._core.request("POST", "/v1/events/send", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+
+class AutomationsRunsResource(_SyncResource):
+    """`client.automations.runs`"""
+
+    def list(self, id: str, *, status: str | None = None, contact_id: str | None = None, email: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListAutomationRunsResponse:
+        """List automation runs. `GET /v1/automations/{id}/runs`"""
+        return self._core.request("GET", "/v1/automations/{id}/runs", path_params={"id": id}, query={"status": status, "contact_id": contact_id, "email": email, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, id: str, *, status: str | None = None, contact_id: str | None = None, email: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> Iterator[AutomationRun]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/automations/{id}/runs", path_params={"id": id}, query={"status": status, "contact_id": contact_id, "email": email, "limit": limit, "after": after}, body=None, options=options)
+
+    def start(self, id: str, params: StartAutomationRunRequest, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Start an automation run. `POST /v1/automations/{id}/runs`"""
+        return self._core.request("POST", "/v1/automations/{id}/runs", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def get(self, id: str, run_id: str, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Get an automation run. `GET /v1/automations/{id}/runs/{runId}`"""
+        return self._core.request("GET", "/v1/automations/{id}/runs/{runId}", path_params={"id": id, "runId": run_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def cancel(self, id: str, run_id: str, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Cancel an automation run. `POST /v1/automations/{id}/runs/{runId}/cancel`"""
+        return self._core.request("POST", "/v1/automations/{id}/runs/{runId}/cancel", path_params={"id": id, "runId": run_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AutomationsResource(_SyncResource):
+    """`client.automations`"""
+
+    def __init__(self, core: Any) -> None:
+        super().__init__(core)
+        self.runs = AutomationsRunsResource(core)
+
+    def list(self, *, status: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListAutomationsResponse:
+        """List automations. `GET /v1/automations`"""
+        return self._core.request("GET", "/v1/automations", path_params=None, query={"status": status, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, status: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> Iterator[AutomationSummary]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/automations", path_params=None, query={"status": status, "limit": limit, "after": after}, body=None, options=options)
+
+    def create(self, params: CreateAutomationRequest, *, options: RequestOptions | None = None) -> Automation:
+        """Create an automation. `POST /v1/automations`"""
+        return self._core.request("POST", "/v1/automations", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def get(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Get an automation. `GET /v1/automations/{id}`"""
+        return self._core.request("GET", "/v1/automations/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def update(self, id: str, params: UpdateAutomationRequest, *, options: RequestOptions | None = None) -> Automation:
+        """Update an automation. `PATCH /v1/automations/{id}`"""
+        return self._core.request("PATCH", "/v1/automations/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def delete(self, id: str, *, options: RequestOptions | None = None) -> DeleteAutomationResponse:
+        """Delete an automation. `DELETE /v1/automations/{id}`"""
+        return self._core.request("DELETE", "/v1/automations/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def publish(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Publish an automation. `POST /v1/automations/{id}/publish`"""
+        return self._core.request("POST", "/v1/automations/{id}/publish", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def activate(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Activate an automation. `POST /v1/automations/{id}/activate`"""
+        return self._core.request("POST", "/v1/automations/{id}/activate", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def pause(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Pause an automation. `POST /v1/automations/{id}/pause`"""
+        return self._core.request("POST", "/v1/automations/{id}/pause", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def resume(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Resume an automation. `POST /v1/automations/{id}/resume`"""
+        return self._core.request("POST", "/v1/automations/{id}/resume", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def archive(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Archive an automation. `POST /v1/automations/{id}/archive`"""
+        return self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
+        """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
+        return self._core.request("GET", "/v1/automations/{id}/metrics", path_params={"id": id}, query={"from": from_, "to": to, "version": version}, body=None, options=options)  # type: ignore[no-any-return]
+
+
 class SuppressionsResource(_SyncResource):
     """`client.suppressions`"""
 
@@ -529,7 +674,7 @@ class SuppressionsResource(_SyncResource):
         """Remove suppressions in bulk. `POST /v1/suppressions/batch/remove`"""
         return self._core.request("POST", "/v1/suppressions/batch/remove", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
-    def list(self, *, q: str | None = None, reason: Literal["all", "hard_bounce", "complaint", "manual", "unsubscribe"] | None = None, limit: int | None = None, options: RequestOptions | None = None) -> SuppressionList:
+    def list(self, *, q: str | None = None, reason: Literal["all", "hard_bounce", "soft_bounce_repeat", "failed_validation", "complaint", "manual", "unsubscribe"] | None = None, limit: int | None = None, options: RequestOptions | None = None) -> SuppressionList:
         """List suppressions. `GET /v1/suppressions`"""
         return self._core.request("GET", "/v1/suppressions", path_params=None, query={"q": q, "reason": reason, "limit": limit}, body=None, options=options)  # type: ignore[no-any-return]
 
@@ -581,9 +726,9 @@ class BroadcastsResource(_SyncResource):
         """Delete a draft broadcast. `DELETE /v1/broadcasts/{id}`"""
         return self._core.request("DELETE", "/v1/broadcasts/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
-    def get_audience(self, *, segment_id: str | None = None, options: RequestOptions | None = None) -> GetBroadcastAudienceResponse:
+    def get_audience(self, *, segment_id: str | None = None, topic_id: str | None = None, options: RequestOptions | None = None) -> GetBroadcastAudienceResponse:
         """Preview a broadcast audience. `GET /v1/broadcasts/audience`"""
-        return self._core.request("GET", "/v1/broadcasts/audience", path_params=None, query={"segment_id": segment_id}, body=None, options=options)  # type: ignore[no-any-return]
+        return self._core.request("GET", "/v1/broadcasts/audience", path_params=None, query={"segment_id": segment_id, "topic_id": topic_id}, body=None, options=options)  # type: ignore[no-any-return]
 
     def list_clicked_links(self, id: str, *, options: RequestOptions | None = None) -> ListBroadcastClickedLinksResponse:
         """List clicked links. `GET /v1/broadcasts/{id}/clicked-links`"""
@@ -666,7 +811,7 @@ class DomainsResource(_SyncResource):
         return self._core.request("GET", "/v1/domains/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
     def update(self, id: str, params: UpdateDomainReceivingParams, *, options: RequestOptions | None = None) -> UpdateDomainReceivingResponse:
-        """Turn inbound receiving on or off. `PATCH /v1/domains/{id}`"""
+        """Update domain settings. `PATCH /v1/domains/{id}`"""
         return self._core.request("PATCH", "/v1/domains/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
     def delete(self, id: str, *, options: RequestOptions | None = None) -> DeleteDomainResponse:
@@ -705,7 +850,7 @@ class ApiKeysResource(_SyncResource):
         """Create API key. `POST /v1/api-keys`"""
         return self._core.request("POST", "/v1/api-keys", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
-    def update(self, id: str, params: UpdateApiKeyParams, *, options: RequestOptions | None = None) -> UpdateApiKeyResponse:
+    def update(self, id: str, params: UpdateApiKeyParams, *, options: RequestOptions | None = None) -> ApiKey:
         """Update API key. `PATCH /v1/api-keys/{id}`"""
         return self._core.request("PATCH", "/v1/api-keys/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
@@ -932,6 +1077,9 @@ class Resource(_SyncResource):
         self.account = AccountResource(core)
         self.team = TeamResource(core)
         self.billing = BillingResource(core)
+        self.topics = TopicsResource(core)
+        self.events = EventsResource(core)
+        self.automations = AutomationsResource(core)
         self.suppressions = SuppressionsResource(core)
         self.broadcasts = BroadcastsResource(core)
         self.templates = TemplatesResource(core)
@@ -1050,6 +1198,14 @@ class AsyncEmailsResource(_AsyncResource):
     async def list_clicked_links(self, *, days: int | None = None, domain_id: str | None = None, url: str | None = None, options: RequestOptions | None = None) -> ListClickedLinksResponse:
         """List clicked links. `GET /v1/emails/clicked-links`"""
         return await self._core.request("GET", "/v1/emails/clicked-links", path_params=None, query={"days": days, "domain_id": domain_id, "url": url}, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def validate(self, params: ValidateEmailParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> EmailValidation:
+        """Validate an email address. `POST /v1/emails/validate`"""
+        return await self._core.request("POST", "/v1/emails/validate", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+    async def validate_batch(self, params: ValidateEmailBatchParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> EmailValidationList:
+        """Validate up to 100 addresses. `POST /v1/emails/validate/batch`"""
+        return await self._core.request("POST", "/v1/emails/validate/batch", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
 
 
 class AsyncInboxesThreadsNotesResource(_AsyncResource):
@@ -1267,16 +1423,29 @@ class AsyncContactsSegmentsResource(_AsyncResource):
         return await self._core.request("DELETE", "/v1/contacts/{id}/segments/{segment_id}", path_params={"id": id, "segment_id": segment_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class AsyncContactsTopicsResource(_AsyncResource):
+    """`client.contacts.topics`"""
+
+    async def list(self, id: str, *, options: RequestOptions | None = None) -> ContactTopicList:
+        """List a contact's topics. `GET /v1/contacts/{id}/topics`"""
+        return await self._core.request("GET", "/v1/contacts/{id}/topics", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def update(self, id: str, params: UpdateContactTopicsRequest, *, options: RequestOptions | None = None) -> UpdateContactTopicsResponse:
+        """Update a contact's topics. `PATCH /v1/contacts/{id}/topics`"""
+        return await self._core.request("PATCH", "/v1/contacts/{id}/topics", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+
 class AsyncContactsResource(_AsyncResource):
     """`client.contacts`"""
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
         self.segments = AsyncContactsSegmentsResource(core)
+        self.topics = AsyncContactsTopicsResource(core)
 
-    async def list(self, *, q: str | None = None, status: Literal["all", "subscribed", "unsubscribed"] | None = None, disposable: bool | None = None, segment_id: str | None = None, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ContactList:
+    async def list(self, *, q: str | None = None, status: Literal["all", "subscribed", "unsubscribed"] | None = None, disposable: bool | None = None, segment_id: str | None = None, topic_id: str | None = None, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ContactList:
         """List contacts. `GET /v1/contacts`"""
-        return await self._core.request("GET", "/v1/contacts", path_params=None, query={"q": q, "status": status, "disposable": disposable, "segment_id": segment_id, "limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
+        return await self._core.request("GET", "/v1/contacts", path_params=None, query={"q": q, "status": status, "disposable": disposable, "segment_id": segment_id, "topic_id": topic_id, "limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
 
     async def create(self, params: CreateContactParams, *, options: RequestOptions | None = None) -> CreateContactResponse:
         """Create a contact. `POST /v1/contacts`"""
@@ -1454,6 +1623,130 @@ class AsyncBillingResource(_AsyncResource):
         return await self._core.request("GET", "/v1/billing", path_params=None, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class AsyncTopicsResource(_AsyncResource):
+    """`client.topics`"""
+
+    async def list(self, *, options: RequestOptions | None = None) -> TopicList:
+        """List topics. `GET /v1/topics`"""
+        return await self._core.request("GET", "/v1/topics", path_params=None, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def create(self, params: CreateTopicRequest, *, options: RequestOptions | None = None) -> Topic:
+        """Create a topic. `POST /v1/topics`"""
+        return await self._core.request("POST", "/v1/topics", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def get(self, id: str, *, options: RequestOptions | None = None) -> Topic:
+        """Retrieve a topic. `GET /v1/topics/{id}`"""
+        return await self._core.request("GET", "/v1/topics/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def update(self, id: str, params: UpdateTopicRequest, *, options: RequestOptions | None = None) -> Topic:
+        """Update a topic. `PATCH /v1/topics/{id}`"""
+        return await self._core.request("PATCH", "/v1/topics/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def delete(self, id: str, *, options: RequestOptions | None = None) -> DeletedObject:
+        """Delete a topic. `DELETE /v1/topics/{id}`"""
+        return await self._core.request("DELETE", "/v1/topics/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncEventsResource(_AsyncResource):
+    """`client.events`"""
+
+    async def list(self, *, contact_id: str | None = None, email: str | None = None, name: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListEventsResponse:
+        """List events. `GET /v1/events`"""
+        return await self._core.request("GET", "/v1/events", path_params=None, query={"contact_id": contact_id, "email": email, "name": name, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, contact_id: str | None = None, email: str | None = None, name: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> AsyncIterator[ContactEvent]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/events", path_params=None, query={"contact_id": contact_id, "email": email, "name": name, "limit": limit, "after": after}, body=None, options=options)
+
+    async def create(self, params: SendEventRequest, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> CreateEventResponse:
+        """Send an event. `POST /v1/events`"""
+        return await self._core.request("POST", "/v1/events", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+    async def send(self, params: SendEventRequest, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> SendEventResponse:
+        """Send an event (Resend path). `POST /v1/events/send`"""
+        return await self._core.request("POST", "/v1/events/send", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncAutomationsRunsResource(_AsyncResource):
+    """`client.automations.runs`"""
+
+    async def list(self, id: str, *, status: str | None = None, contact_id: str | None = None, email: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListAutomationRunsResponse:
+        """List automation runs. `GET /v1/automations/{id}/runs`"""
+        return await self._core.request("GET", "/v1/automations/{id}/runs", path_params={"id": id}, query={"status": status, "contact_id": contact_id, "email": email, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, id: str, *, status: str | None = None, contact_id: str | None = None, email: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> AsyncIterator[AutomationRun]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/automations/{id}/runs", path_params={"id": id}, query={"status": status, "contact_id": contact_id, "email": email, "limit": limit, "after": after}, body=None, options=options)
+
+    async def start(self, id: str, params: StartAutomationRunRequest, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Start an automation run. `POST /v1/automations/{id}/runs`"""
+        return await self._core.request("POST", "/v1/automations/{id}/runs", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def get(self, id: str, run_id: str, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Get an automation run. `GET /v1/automations/{id}/runs/{runId}`"""
+        return await self._core.request("GET", "/v1/automations/{id}/runs/{runId}", path_params={"id": id, "runId": run_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def cancel(self, id: str, run_id: str, *, options: RequestOptions | None = None) -> AutomationRun:
+        """Cancel an automation run. `POST /v1/automations/{id}/runs/{runId}/cancel`"""
+        return await self._core.request("POST", "/v1/automations/{id}/runs/{runId}/cancel", path_params={"id": id, "runId": run_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncAutomationsResource(_AsyncResource):
+    """`client.automations`"""
+
+    def __init__(self, core: Any) -> None:
+        super().__init__(core)
+        self.runs = AsyncAutomationsRunsResource(core)
+
+    async def list(self, *, status: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListAutomationsResponse:
+        """List automations. `GET /v1/automations`"""
+        return await self._core.request("GET", "/v1/automations", path_params=None, query={"status": status, "limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, status: str | None = None, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> AsyncIterator[AutomationSummary]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/automations", path_params=None, query={"status": status, "limit": limit, "after": after}, body=None, options=options)
+
+    async def create(self, params: CreateAutomationRequest, *, options: RequestOptions | None = None) -> Automation:
+        """Create an automation. `POST /v1/automations`"""
+        return await self._core.request("POST", "/v1/automations", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def get(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Get an automation. `GET /v1/automations/{id}`"""
+        return await self._core.request("GET", "/v1/automations/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def update(self, id: str, params: UpdateAutomationRequest, *, options: RequestOptions | None = None) -> Automation:
+        """Update an automation. `PATCH /v1/automations/{id}`"""
+        return await self._core.request("PATCH", "/v1/automations/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def delete(self, id: str, *, options: RequestOptions | None = None) -> DeleteAutomationResponse:
+        """Delete an automation. `DELETE /v1/automations/{id}`"""
+        return await self._core.request("DELETE", "/v1/automations/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def publish(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Publish an automation. `POST /v1/automations/{id}/publish`"""
+        return await self._core.request("POST", "/v1/automations/{id}/publish", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def activate(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Activate an automation. `POST /v1/automations/{id}/activate`"""
+        return await self._core.request("POST", "/v1/automations/{id}/activate", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def pause(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Pause an automation. `POST /v1/automations/{id}/pause`"""
+        return await self._core.request("POST", "/v1/automations/{id}/pause", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def resume(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Resume an automation. `POST /v1/automations/{id}/resume`"""
+        return await self._core.request("POST", "/v1/automations/{id}/resume", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def archive(self, id: str, *, options: RequestOptions | None = None) -> Automation:
+        """Archive an automation. `POST /v1/automations/{id}/archive`"""
+        return await self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
+        """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
+        return await self._core.request("GET", "/v1/automations/{id}/metrics", path_params={"id": id}, query={"from": from_, "to": to, "version": version}, body=None, options=options)  # type: ignore[no-any-return]
+
+
 class AsyncSuppressionsResource(_AsyncResource):
     """`client.suppressions`"""
 
@@ -1465,7 +1758,7 @@ class AsyncSuppressionsResource(_AsyncResource):
         """Remove suppressions in bulk. `POST /v1/suppressions/batch/remove`"""
         return await self._core.request("POST", "/v1/suppressions/batch/remove", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
-    async def list(self, *, q: str | None = None, reason: Literal["all", "hard_bounce", "complaint", "manual", "unsubscribe"] | None = None, limit: int | None = None, options: RequestOptions | None = None) -> SuppressionList:
+    async def list(self, *, q: str | None = None, reason: Literal["all", "hard_bounce", "soft_bounce_repeat", "failed_validation", "complaint", "manual", "unsubscribe"] | None = None, limit: int | None = None, options: RequestOptions | None = None) -> SuppressionList:
         """List suppressions. `GET /v1/suppressions`"""
         return await self._core.request("GET", "/v1/suppressions", path_params=None, query={"q": q, "reason": reason, "limit": limit}, body=None, options=options)  # type: ignore[no-any-return]
 
@@ -1517,9 +1810,9 @@ class AsyncBroadcastsResource(_AsyncResource):
         """Delete a draft broadcast. `DELETE /v1/broadcasts/{id}`"""
         return await self._core.request("DELETE", "/v1/broadcasts/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
-    async def get_audience(self, *, segment_id: str | None = None, options: RequestOptions | None = None) -> GetBroadcastAudienceResponse:
+    async def get_audience(self, *, segment_id: str | None = None, topic_id: str | None = None, options: RequestOptions | None = None) -> GetBroadcastAudienceResponse:
         """Preview a broadcast audience. `GET /v1/broadcasts/audience`"""
-        return await self._core.request("GET", "/v1/broadcasts/audience", path_params=None, query={"segment_id": segment_id}, body=None, options=options)  # type: ignore[no-any-return]
+        return await self._core.request("GET", "/v1/broadcasts/audience", path_params=None, query={"segment_id": segment_id, "topic_id": topic_id}, body=None, options=options)  # type: ignore[no-any-return]
 
     async def list_clicked_links(self, id: str, *, options: RequestOptions | None = None) -> ListBroadcastClickedLinksResponse:
         """List clicked links. `GET /v1/broadcasts/{id}/clicked-links`"""
@@ -1602,7 +1895,7 @@ class AsyncDomainsResource(_AsyncResource):
         return await self._core.request("GET", "/v1/domains/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
     async def update(self, id: str, params: UpdateDomainReceivingParams, *, options: RequestOptions | None = None) -> UpdateDomainReceivingResponse:
-        """Turn inbound receiving on or off. `PATCH /v1/domains/{id}`"""
+        """Update domain settings. `PATCH /v1/domains/{id}`"""
         return await self._core.request("PATCH", "/v1/domains/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
     async def delete(self, id: str, *, options: RequestOptions | None = None) -> DeleteDomainResponse:
@@ -1641,7 +1934,7 @@ class AsyncApiKeysResource(_AsyncResource):
         """Create API key. `POST /v1/api-keys`"""
         return await self._core.request("POST", "/v1/api-keys", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
-    async def update(self, id: str, params: UpdateApiKeyParams, *, options: RequestOptions | None = None) -> UpdateApiKeyResponse:
+    async def update(self, id: str, params: UpdateApiKeyParams, *, options: RequestOptions | None = None) -> ApiKey:
         """Update API key. `PATCH /v1/api-keys/{id}`"""
         return await self._core.request("PATCH", "/v1/api-keys/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
@@ -1868,6 +2161,9 @@ class AsyncResource(_AsyncResource):
         self.account = AsyncAccountResource(core)
         self.team = AsyncTeamResource(core)
         self.billing = AsyncBillingResource(core)
+        self.topics = AsyncTopicsResource(core)
+        self.events = AsyncEventsResource(core)
+        self.automations = AsyncAutomationsResource(core)
         self.suppressions = AsyncSuppressionsResource(core)
         self.broadcasts = AsyncBroadcastsResource(core)
         self.templates = AsyncTemplatesResource(core)
