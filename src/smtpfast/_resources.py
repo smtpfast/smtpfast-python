@@ -658,6 +658,10 @@ class AutomationsResource(_SyncResource):
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
+    def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+        """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
+        return self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
     def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
         return self._core.request("GET", "/v1/automations/{id}/metrics", path_params={"id": id}, query={"from": from_, "to": to, "version": version}, body=None, options=options)  # type: ignore[no-any-return]
@@ -1741,6 +1745,10 @@ class AsyncAutomationsResource(_AsyncResource):
     async def archive(self, id: str, *, options: RequestOptions | None = None) -> Automation:
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return await self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+        """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
+        return await self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
     async def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
