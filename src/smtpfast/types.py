@@ -652,6 +652,15 @@ BatchSendResponse = TypedDict(
 )
 
 
+ContactTopicChoice = TypedDict(
+    "ContactTopicChoice",
+    {
+        "id": str,
+        "subscription": Literal["opt_in", "opt_out"],
+    },
+)
+
+
 CreateContactRequest = TypedDict(
     "CreateContactRequest",
     {
@@ -661,8 +670,10 @@ CreateContactRequest = TypedDict(
         "first_name": NotRequired[str],
         "last_name": NotRequired[str],
         "unsubscribed": NotRequired[bool],
+        "trigger_automations": NotRequired[bool],
         "properties": NotRequired[dict[str, Union[str, float, bool, None]]],
         "segment_ids": NotRequired[list[str]],
+        "topics": NotRequired[list[ContactTopicChoice]],
     },
 )
 
@@ -822,7 +833,60 @@ CreateContactBatchRequest = TypedDict(
     {
         "contacts": list[CreateContactRequest],
         "segment_ids": NotRequired[list[str]],
+        "topics": NotRequired[list[ContactTopicChoice]],
         "trigger_automations": NotRequired[bool],
+        "on_conflict": NotRequired[Literal["upsert", "skip"]],
+        "existing": NotRequired[Literal["update", "skip"]],
+        "skip_invalid": NotRequired[bool],
+    },
+)
+
+
+ContactBatchCreatedErrorsItem = TypedDict(
+    "ContactBatchCreatedErrorsItem",
+    {
+        "index": int,
+        "email": Union[str, None],
+        "error": str,
+    },
+)
+
+
+ContactBatchItemSegmentsItem = TypedDict(
+    "ContactBatchItemSegmentsItem",
+    {
+        "id": str,
+        "name": str,
+        "color": Union[str, None],
+    },
+)
+
+
+ContactBatchItem = TypedDict(
+    "ContactBatchItem",
+    {
+        "id": str,
+        "email": str,
+        "first_name": NotRequired[Union[str, None]],
+        "last_name": NotRequired[Union[str, None]],
+        "created_at": str,
+        "unsubscribed": bool,
+        "disposable": bool,
+        "suppressed": bool,
+        "segments": NotRequired[list[ContactBatchItemSegmentsItem]],
+        "created": bool,
+        "skipped": bool,
+    },
+)
+
+
+ContactBatchCreated = TypedDict(
+    "ContactBatchCreated",
+    {
+        "object": str,
+        "has_more": bool,
+        "data": list[ContactBatchItem],
+        "errors": list[ContactBatchCreatedErrorsItem],
     },
 )
 
@@ -849,16 +913,6 @@ ContactSummary = TypedDict(
         "disposable": bool,
         "suppressed": bool,
         "segments": NotRequired[list[ContactSummarySegmentsItem]],
-    },
-)
-
-
-ContactBatchCreated = TypedDict(
-    "ContactBatchCreated",
-    {
-        "object": str,
-        "has_more": bool,
-        "data": list[ContactSummary],
     },
 )
 
@@ -2586,12 +2640,107 @@ ContactEvent = TypedDict(
 )
 
 
+# type condition (and a trigger's filter). Leaves by condition_met and condition_not_met connections.
+AutomationCondition = TypedDict(
+    "AutomationCondition",
+    {
+        "type": Literal["rule", "and", "or", "in_segment", "subscribed_to_topic", "email_opened", "email_clicked", "event_since_entry"],
+        "field": NotRequired[str],
+        "operator": NotRequired[Literal["eq", "neq", "gt", "gte", "lt", "lte", "contains", "starts_with", "ends_with", "exists", "not_exists", "is_empty"]],
+        "value": NotRequired[Union[str, float, bool, None]],
+        "rules": NotRequired[list[dict[str, Any]]],
+        "segment_id": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "step_key": NotRequired[str],
+        "url": NotRequired[str],
+        "event_name": NotRequired[str],
+    },
+)
+
+
+# type delay: 1 minute to 90 days.
+AutomationDelayConfig = TypedDict(
+    "AutomationDelayConfig",
+    {
+        "duration": str,
+    },
+)
+
+
+# type add_to_segment or remove_from_segment.
+AutomationSegmentConfig = TypedDict(
+    "AutomationSegmentConfig",
+    {
+        "segment_id": str,
+    },
+)
+
+
+# type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.
+AutomationSendEmailConfig = TypedDict(
+    "AutomationSendEmailConfig",
+    {
+        "subject": str,
+        "preview_text": NotRequired[str],
+        "markdown": NotRequired[str],
+        "html": NotRequired[str],
+        "text": NotRequired[str],
+        "from": NotRequired[str],
+        "reply_to": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "max_late_hours": NotRequired[int],
+    },
+)
+
+
+# type trigger. One of the trigger types and what it points at; Resend's { event_name } alone means an event trigger.
+AutomationTriggerConfig = TypedDict(
+    "AutomationTriggerConfig",
+    {
+        "type": NotRequired[Literal["form_confirmed", "segment_added", "topic_subscribed", "contact_created", "event", "date_property", "manual"]],
+        "form_id": NotRequired[str],
+        "segment_id": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "event_name": NotRequired[str],
+        "property": NotRequired[str],
+        "recurrence": NotRequired[Literal["yearly", "once"]],
+        "offset_days": NotRequired[int],
+        "time": NotRequired[str],
+        "filter": NotRequired[AutomationCondition],
+    },
+)
+
+
+# type wait_for (or Resend's wait_for_event): wait until the contact does this, or the timeout. Leaves by event_received or timeout connections.
+AutomationWaitForConfig = TypedDict(
+    "AutomationWaitForConfig",
+    {
+        "type": NotRequired[Literal["event", "email_opened", "email_clicked"]],
+        "event_name": NotRequired[str],
+        "step_key": NotRequired[str],
+        "url": NotRequired[str],
+        "timeout": str,
+    },
+)
+
+
+# type wait_until: the next such local time.
+AutomationWaitUntilConfig = TypedDict(
+    "AutomationWaitUntilConfig",
+    {
+        "time": str,
+        "days": NotRequired[list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]]],
+        "timezone": NotRequired[Literal["contact", "team"]],
+    },
+)
+
+
 AutomationStep = TypedDict(
     "AutomationStep",
     {
         "key": str,
-        "type": Literal["trigger", "send_email", "delay", "wait_until", "condition", "add_to_segment", "remove_from_segment"],
-        "config": dict[str, Any],
+        "type": Literal["trigger", "send_email", "delay", "wait_until", "wait_for", "condition", "add_to_segment", "remove_from_segment"],
+        "config": Union[AutomationTriggerConfig, AutomationSendEmailConfig, AutomationDelayConfig, AutomationWaitUntilConfig, AutomationWaitForConfig, AutomationCondition, AutomationSegmentConfig],
     },
 )
 
@@ -2601,7 +2750,7 @@ AutomationConnection = TypedDict(
     {
         "from": str,
         "to": str,
-        "type": NotRequired[Literal["default", "condition_met", "condition_not_met"]],
+        "type": NotRequired[Literal["default", "condition_met", "condition_not_met", "event_received", "timeout"]],
     },
 )
 
@@ -2617,7 +2766,7 @@ AutomationSummaryStats = TypedDict(
 )
 
 
-# The published trigger
+# The published trigger, or the draft's before the first publish
 AutomationSummaryTrigger = TypedDict(
     "AutomationSummaryTrigger",
     {
@@ -2664,7 +2813,7 @@ AutomationPublished = TypedDict(
 )
 
 
-# The published trigger
+# The published trigger, or the draft's before the first publish
 AutomationTrigger = TypedDict(
     "AutomationTrigger",
     {
@@ -2733,6 +2882,7 @@ StartAutomationRunRequest = TypedDict(
 )
 
 
+# Null once the contact was deleted; the run stays, with exit_reason contact_deleted.
 AutomationRunContact = TypedDict(
     "AutomationRunContact",
     {
@@ -2764,7 +2914,7 @@ AutomationRun = TypedDict(
         "version": Union[int, None],
         "status": Literal["running", "completed", "exited", "failed"],
         "exit_reason": Union[str, None],
-        "contact": AutomationRunContact,
+        "contact": Union[AutomationRunContact, None],
         "step_key": Union[str, None],
         "next_run_at": NotRequired[Union[str, None]],
         "goal_reached_at": NotRequired[Union[str, None]],
@@ -2813,6 +2963,8 @@ AutomationMetrics = TypedDict(
         "goal_reached": int,
         "goal_rate": Union[float, None],
         "exit_reasons": dict[str, int],
+        "waiting_to_enter": NotRequired[int],
+        "entry_limit_per_hour": NotRequired[int],
         "steps": list[AutomationMetricsStepsItem],
     },
 )
@@ -3483,6 +3635,7 @@ GetCapabilitiesResponse = TypedDict(
         "scopes": list[str],
         "team_id": Union[str, None],
         "team_sending_status": Union[str, None],
+        "team_sending_paused": NotRequired[bool],
         "account": GetCapabilitiesResponseAccount,
         "send_checks": GetCapabilitiesResponseSendChecks,
         "rate_limit": GetCapabilitiesResponseRateLimit,
@@ -3691,6 +3844,24 @@ DeleteAutomationResponse = TypedDict(
         "object": str,
         "id": str,
         "deleted": bool,
+    },
+)
+
+
+SendAutomationStepTestParams = TypedDict(
+    "SendAutomationStepTestParams",
+    {
+        "to": str,
+    },
+)
+
+
+SendAutomationStepTestResponse = TypedDict(
+    "SendAutomationStepTestResponse",
+    {
+        "object": str,
+        "id": str,
+        "status": str,
     },
 )
 
