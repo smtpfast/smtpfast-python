@@ -8,6 +8,14 @@ from ._core import RequestOptions, _AsyncResource, _SyncResource
 from .types import *  # noqa: F403
 
 
+class FeedbackResource(_SyncResource):
+    """`client.feedback`"""
+
+    def submit(self, params: SubmitFeedbackParams, *, options: RequestOptions | None = None) -> SubmitFeedbackResponse:
+        """Submit product feedback. `POST /v1/feedback`"""
+        return self._core.request("POST", "/v1/feedback", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+
 class LogsResource(_SyncResource):
     """`client.logs`"""
 
@@ -297,6 +305,38 @@ class InboxesResource(_SyncResource):
     def delete(self, inbox_id: str, *, options: RequestOptions | None = None) -> DeleteInboxResponse:
         """Delete an inbox. `DELETE /v1/inboxes/{inbox_id}`"""
         return self._core.request("DELETE", "/v1/inboxes/{inbox_id}", path_params={"inbox_id": inbox_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AgentsResource(_SyncResource):
+    """`client.agents`"""
+
+    def list(self, *, limit: int | None = None, after: str | None = None, before: str | None = None, options: RequestOptions | None = None) -> ListAgentsResponse:
+        """List agents. `GET /v1/agents`"""
+        return self._core.request("GET", "/v1/agents", path_params=None, query={"limit": limit, "after": after, "before": before}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> Iterator[Agent]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/agents", path_params=None, query={"limit": limit, "after": after}, body=None, options=options)
+
+    def create(self, params: CreateAgentParams, *, options: RequestOptions | None = None) -> AgentCreated:
+        """Create agent. `POST /v1/agents`"""
+        return self._core.request("POST", "/v1/agents", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def get(self, id: str, *, options: RequestOptions | None = None) -> Agent:
+        """Get agent. `GET /v1/agents/{id}`"""
+        return self._core.request("GET", "/v1/agents/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def update(self, id: str, params: UpdateAgentParams, *, options: RequestOptions | None = None) -> Agent:
+        """Update agent. `PATCH /v1/agents/{id}`"""
+        return self._core.request("PATCH", "/v1/agents/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    def delete(self, id: str, *, delete_inbox: bool | None = None, options: RequestOptions | None = None) -> DeleteAgentResponse:
+        """Delete agent. `DELETE /v1/agents/{id}`"""
+        return self._core.request("DELETE", "/v1/agents/{id}", path_params={"id": id}, query={"delete_inbox": delete_inbox}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def rotate_key(self, id: str, *, options: RequestOptions | None = None) -> AgentCreated:
+        """Rotate agent key. `POST /v1/agents/{id}/rotate-key`"""
+        return self._core.request("POST", "/v1/agents/{id}/rotate-key", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
 class ContactPropertiesResource(_SyncResource):
@@ -658,6 +698,10 @@ class AutomationsResource(_SyncResource):
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
+    def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+        """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
+        return self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
     def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
         return self._core.request("GET", "/v1/automations/{id}/metrics", path_params={"id": id}, query={"from": from_, "to": to, "version": version}, body=None, options=options)  # type: ignore[no-any-return]
@@ -972,6 +1016,18 @@ class WebhooksResource(_SyncResource):
         return self._core.request("POST", "/v1/webhooks/{id}/signing-secret/rotate", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class FormsSubmissionsResource(_SyncResource):
+    """`client.forms.submissions`"""
+
+    def list(self, id: str, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListFormSubmissionsResponse:
+        """List form submissions. `GET /v1/forms/{id}/submissions`"""
+        return self._core.request("GET", "/v1/forms/{id}/submissions", path_params={"id": id}, query={"limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, id: str, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> Iterator[FormSubmission]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/forms/{id}/submissions", path_params={"id": id}, query={"limit": limit, "after": after}, body=None, options=options)
+
+
 class FormsPendingResource(_SyncResource):
     """`client.forms.pending`"""
 
@@ -997,6 +1053,7 @@ class FormsResource(_SyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.submissions = FormsSubmissionsResource(core)
         self.pending = FormsPendingResource(core)
 
     def list(self, *, options: RequestOptions | None = None) -> SignupFormList:
@@ -1064,13 +1121,39 @@ class AnalyticsResource(_SyncResource):
         return self._core.request("GET", "/v1/analytics", path_params=None, query={"days": days, "domain": domain}, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class DeliverabilityResource(_SyncResource):
+    """`client.deliverability`"""
+
+    def get(self, *, days: Literal[7, 30, 60] | None = None, options: RequestOptions | None = None) -> Deliverability:
+        """Get deliverability insights. `GET /v1/deliverability`"""
+        return self._core.request("GET", "/v1/deliverability", path_params=None, query={"days": days}, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class ReportsDeliverabilityResource(_SyncResource):
+    """`client.reports.deliverability`"""
+
+    def get(self, *, month: str | None = None, format: Literal["json", "csv"] | None = None, options: RequestOptions | None = None) -> DeliverabilityReport:
+        """Get the monthly deliverability report. `GET /v1/reports/deliverability`"""
+        return self._core.request("GET", "/v1/reports/deliverability", path_params=None, query={"month": month, "format": format}, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class ReportsResource(_SyncResource):
+    """`client.reports`"""
+
+    def __init__(self, core: Any) -> None:
+        super().__init__(core)
+        self.deliverability = ReportsDeliverabilityResource(core)
+
+
 class Resource(_SyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.feedback = FeedbackResource(core)
         self.logs = LogsResource(core)
         self.emails = EmailsResource(core)
         self.inboxes = InboxesResource(core)
+        self.agents = AgentsResource(core)
         self.contact_properties = ContactPropertiesResource(core)
         self.contacts = ContactsResource(core)
         self.segments = SegmentsResource(core)
@@ -1090,6 +1173,16 @@ class Resource(_SyncResource):
         self.forms = FormsResource(core)
         self.link_domains = LinkDomainsResource(core)
         self.analytics = AnalyticsResource(core)
+        self.deliverability = DeliverabilityResource(core)
+        self.reports = ReportsResource(core)
+
+
+class AsyncFeedbackResource(_AsyncResource):
+    """`client.feedback`"""
+
+    async def submit(self, params: SubmitFeedbackParams, *, options: RequestOptions | None = None) -> SubmitFeedbackResponse:
+        """Submit product feedback. `POST /v1/feedback`"""
+        return await self._core.request("POST", "/v1/feedback", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
 
 
 class AsyncLogsResource(_AsyncResource):
@@ -1381,6 +1474,38 @@ class AsyncInboxesResource(_AsyncResource):
     async def delete(self, inbox_id: str, *, options: RequestOptions | None = None) -> DeleteInboxResponse:
         """Delete an inbox. `DELETE /v1/inboxes/{inbox_id}`"""
         return await self._core.request("DELETE", "/v1/inboxes/{inbox_id}", path_params={"inbox_id": inbox_id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncAgentsResource(_AsyncResource):
+    """`client.agents`"""
+
+    async def list(self, *, limit: int | None = None, after: str | None = None, before: str | None = None, options: RequestOptions | None = None) -> ListAgentsResponse:
+        """List agents. `GET /v1/agents`"""
+        return await self._core.request("GET", "/v1/agents", path_params=None, query={"limit": limit, "after": after, "before": before}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> AsyncIterator[Agent]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/agents", path_params=None, query={"limit": limit, "after": after}, body=None, options=options)
+
+    async def create(self, params: CreateAgentParams, *, options: RequestOptions | None = None) -> AgentCreated:
+        """Create agent. `POST /v1/agents`"""
+        return await self._core.request("POST", "/v1/agents", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def get(self, id: str, *, options: RequestOptions | None = None) -> Agent:
+        """Get agent. `GET /v1/agents/{id}`"""
+        return await self._core.request("GET", "/v1/agents/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def update(self, id: str, params: UpdateAgentParams, *, options: RequestOptions | None = None) -> Agent:
+        """Update agent. `PATCH /v1/agents/{id}`"""
+        return await self._core.request("PATCH", "/v1/agents/{id}", path_params={"id": id}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
+    async def delete(self, id: str, *, delete_inbox: bool | None = None, options: RequestOptions | None = None) -> DeleteAgentResponse:
+        """Delete agent. `DELETE /v1/agents/{id}`"""
+        return await self._core.request("DELETE", "/v1/agents/{id}", path_params={"id": id}, query={"delete_inbox": delete_inbox}, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def rotate_key(self, id: str, *, options: RequestOptions | None = None) -> AgentCreated:
+        """Rotate agent key. `POST /v1/agents/{id}/rotate-key`"""
+        return await self._core.request("POST", "/v1/agents/{id}/rotate-key", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
 class AsyncContactPropertiesResource(_AsyncResource):
@@ -1742,6 +1867,10 @@ class AsyncAutomationsResource(_AsyncResource):
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return await self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
+    async def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+        """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
+        return await self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
     async def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
         return await self._core.request("GET", "/v1/automations/{id}/metrics", path_params={"id": id}, query={"from": from_, "to": to, "version": version}, body=None, options=options)  # type: ignore[no-any-return]
@@ -2056,6 +2185,18 @@ class AsyncWebhooksResource(_AsyncResource):
         return await self._core.request("POST", "/v1/webhooks/{id}/signing-secret/rotate", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class AsyncFormsSubmissionsResource(_AsyncResource):
+    """`client.forms.submissions`"""
+
+    async def list(self, id: str, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> ListFormSubmissionsResponse:
+        """List form submissions. `GET /v1/forms/{id}/submissions`"""
+        return await self._core.request("GET", "/v1/forms/{id}/submissions", path_params={"id": id}, query={"limit": limit, "after": after}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def list_all(self, id: str, *, limit: int | None = None, after: str | None = None, options: RequestOptions | None = None) -> AsyncIterator[FormSubmission]:
+        """Every item of list, fetching the following pages as you iterate."""
+        return self._core.paginate("GET", "/v1/forms/{id}/submissions", path_params={"id": id}, query={"limit": limit, "after": after}, body=None, options=options)
+
+
 class AsyncFormsPendingResource(_AsyncResource):
     """`client.forms.pending`"""
 
@@ -2081,6 +2222,7 @@ class AsyncFormsResource(_AsyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.submissions = AsyncFormsSubmissionsResource(core)
         self.pending = AsyncFormsPendingResource(core)
 
     async def list(self, *, options: RequestOptions | None = None) -> SignupFormList:
@@ -2148,13 +2290,39 @@ class AsyncAnalyticsResource(_AsyncResource):
         return await self._core.request("GET", "/v1/analytics", path_params=None, query={"days": days, "domain": domain}, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class AsyncDeliverabilityResource(_AsyncResource):
+    """`client.deliverability`"""
+
+    async def get(self, *, days: Literal[7, 30, 60] | None = None, options: RequestOptions | None = None) -> Deliverability:
+        """Get deliverability insights. `GET /v1/deliverability`"""
+        return await self._core.request("GET", "/v1/deliverability", path_params=None, query={"days": days}, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncReportsDeliverabilityResource(_AsyncResource):
+    """`client.reports.deliverability`"""
+
+    async def get(self, *, month: str | None = None, format: Literal["json", "csv"] | None = None, options: RequestOptions | None = None) -> DeliverabilityReport:
+        """Get the monthly deliverability report. `GET /v1/reports/deliverability`"""
+        return await self._core.request("GET", "/v1/reports/deliverability", path_params=None, query={"month": month, "format": format}, body=None, options=options)  # type: ignore[no-any-return]
+
+
+class AsyncReportsResource(_AsyncResource):
+    """`client.reports`"""
+
+    def __init__(self, core: Any) -> None:
+        super().__init__(core)
+        self.deliverability = AsyncReportsDeliverabilityResource(core)
+
+
 class AsyncResource(_AsyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.feedback = AsyncFeedbackResource(core)
         self.logs = AsyncLogsResource(core)
         self.emails = AsyncEmailsResource(core)
         self.inboxes = AsyncInboxesResource(core)
+        self.agents = AsyncAgentsResource(core)
         self.contact_properties = AsyncContactPropertiesResource(core)
         self.contacts = AsyncContactsResource(core)
         self.segments = AsyncSegmentsResource(core)
@@ -2174,3 +2342,5 @@ class AsyncResource(_AsyncResource):
         self.forms = AsyncFormsResource(core)
         self.link_domains = AsyncLinkDomainsResource(core)
         self.analytics = AsyncAnalyticsResource(core)
+        self.deliverability = AsyncDeliverabilityResource(core)
+        self.reports = AsyncReportsResource(core)

@@ -506,6 +506,7 @@ SendEmailRequest = TypedDict(
         "headers": NotRequired[dict[str, str]],
         "scheduled_at": NotRequired[str],
         "category": NotRequired[Literal["transactional", "marketing"]],
+        "topic_id": NotRequired[Union[str, None]],
         "track_clicks": NotRequired[bool],
         "track_opens": NotRequired[bool],
         "html": NotRequired[str],
@@ -652,6 +653,15 @@ BatchSendResponse = TypedDict(
 )
 
 
+ContactTopicChoice = TypedDict(
+    "ContactTopicChoice",
+    {
+        "id": str,
+        "subscription": Literal["opt_in", "opt_out"],
+    },
+)
+
+
 CreateContactRequest = TypedDict(
     "CreateContactRequest",
     {
@@ -661,8 +671,10 @@ CreateContactRequest = TypedDict(
         "first_name": NotRequired[str],
         "last_name": NotRequired[str],
         "unsubscribed": NotRequired[bool],
+        "trigger_automations": NotRequired[bool],
         "properties": NotRequired[dict[str, Union[str, float, bool, None]]],
         "segment_ids": NotRequired[list[str]],
+        "topics": NotRequired[list[ContactTopicChoice]],
     },
 )
 
@@ -822,7 +834,60 @@ CreateContactBatchRequest = TypedDict(
     {
         "contacts": list[CreateContactRequest],
         "segment_ids": NotRequired[list[str]],
+        "topics": NotRequired[list[ContactTopicChoice]],
         "trigger_automations": NotRequired[bool],
+        "on_conflict": NotRequired[Literal["upsert", "skip"]],
+        "existing": NotRequired[Literal["update", "skip"]],
+        "skip_invalid": NotRequired[bool],
+    },
+)
+
+
+ContactBatchCreatedErrorsItem = TypedDict(
+    "ContactBatchCreatedErrorsItem",
+    {
+        "index": int,
+        "email": Union[str, None],
+        "error": str,
+    },
+)
+
+
+ContactBatchItemSegmentsItem = TypedDict(
+    "ContactBatchItemSegmentsItem",
+    {
+        "id": str,
+        "name": str,
+        "color": Union[str, None],
+    },
+)
+
+
+ContactBatchItem = TypedDict(
+    "ContactBatchItem",
+    {
+        "id": str,
+        "email": str,
+        "first_name": NotRequired[Union[str, None]],
+        "last_name": NotRequired[Union[str, None]],
+        "created_at": str,
+        "unsubscribed": bool,
+        "disposable": bool,
+        "suppressed": bool,
+        "segments": NotRequired[list[ContactBatchItemSegmentsItem]],
+        "created": bool,
+        "skipped": bool,
+    },
+)
+
+
+ContactBatchCreated = TypedDict(
+    "ContactBatchCreated",
+    {
+        "object": str,
+        "has_more": bool,
+        "data": list[ContactBatchItem],
+        "errors": list[ContactBatchCreatedErrorsItem],
     },
 )
 
@@ -849,16 +914,6 @@ ContactSummary = TypedDict(
         "disposable": bool,
         "suppressed": bool,
         "segments": NotRequired[list[ContactSummarySegmentsItem]],
-    },
-)
-
-
-ContactBatchCreated = TypedDict(
-    "ContactBatchCreated",
-    {
-        "object": str,
-        "has_more": bool,
-        "data": list[ContactSummary],
     },
 )
 
@@ -1435,6 +1490,18 @@ DeletedObject = TypedDict(
 )
 
 
+SignupFormCustomFieldsItem = TypedDict(
+    "SignupFormCustomFieldsItem",
+    {
+        "key": str,
+        "label": str,
+        "type": Literal["text", "url"],
+        "required": bool,
+        "max_length": int,
+    },
+)
+
+
 SignupFormRecentPendingConfirmationsItem = TypedDict(
     "SignupFormRecentPendingConfirmationsItem",
     {
@@ -1468,6 +1535,7 @@ SignupForm = TypedDict(
         "id": str,
         "name": str,
         "fields": list[Literal["email", "first_name", "last_name"]],
+        "custom_fields": list[SignupFormCustomFieldsItem],
         "button_text": str,
         "button_color": str,
         "success_message": str,
@@ -1505,6 +1573,20 @@ SignupFormList = TypedDict(
 )
 
 
+FormSubmission = TypedDict(
+    "FormSubmission",
+    {
+        "id": str,
+        "form_id": str,
+        "contact_id": Union[str, None],
+        "created_at": str,
+        "email": str,
+        "fields": dict[str, str],
+        "consent_text": Union[str, None],
+    },
+)
+
+
 # The confirmation email and its current status. Null when no email was queued for this signup, or for signups recorded before this was tracked.
 PendingSignupConfirmationEmail = TypedDict(
     "PendingSignupConfirmationEmail",
@@ -1526,7 +1608,9 @@ PendingSignup = TypedDict(
         "expires_at": str,
         "country": Union[str, None],
         "source_url": Union[str, None],
+        "properties": dict[str, str],
         "confirmation_email": Union[PendingSignupConfirmationEmail, None],
+        "confirmation_held_at": Union[str, None],
     },
 )
 
@@ -1540,6 +1624,7 @@ PendingSignupList = TypedDict(
         "total": int,
         "undeliverable_total": int,
         "tor_total": int,
+        "held_total": int,
         "approvable_total": int,
         "page": int,
         "per_page": int,
@@ -1557,12 +1642,25 @@ SignupFormDeleted = TypedDict(
 )
 
 
+CreateSignupFormRequestCustomFieldsItem = TypedDict(
+    "CreateSignupFormRequestCustomFieldsItem",
+    {
+        "key": str,
+        "label": str,
+        "type": NotRequired[Literal["text", "url"]],
+        "required": NotRequired[bool],
+        "max_length": NotRequired[int],
+    },
+)
+
+
 # Keys are snake_case, as in the form object. The older camelCase spelling of each key (buttonText, doubleOptIn, welcomeEmailEnabled and so on) is still
 CreateSignupFormRequest = TypedDict(
     "CreateSignupFormRequest",
     {
         "name": str,
         "fields": NotRequired[list[Literal["email", "first_name", "last_name"]]],
+        "custom_fields": NotRequired[list[CreateSignupFormRequestCustomFieldsItem]],
         "button_text": NotRequired[str],
         "button_color": NotRequired[str],
         "success_message": NotRequired[str],
@@ -1585,12 +1683,25 @@ CreateSignupFormRequest = TypedDict(
 )
 
 
+UpdateSignupFormRequestCustomFieldsItem = TypedDict(
+    "UpdateSignupFormRequestCustomFieldsItem",
+    {
+        "key": str,
+        "label": str,
+        "type": NotRequired[Literal["text", "url"]],
+        "required": NotRequired[bool],
+        "max_length": NotRequired[int],
+    },
+)
+
+
 # Only the fields sent change. Keys are snake_case, as in the form object. The older camelCase spelling of each key (buttonText, doubleOptIn, welcomeEma
 UpdateSignupFormRequest = TypedDict(
     "UpdateSignupFormRequest",
     {
         "name": NotRequired[str],
         "fields": NotRequired[list[Literal["email", "first_name", "last_name"]]],
+        "custom_fields": NotRequired[list[UpdateSignupFormRequestCustomFieldsItem]],
         "button_text": NotRequired[str],
         "button_color": NotRequired[str],
         "success_message": NotRequired[str],
@@ -1617,6 +1728,7 @@ AddDomainRequest = TypedDict(
     "AddDomainRequest",
     {
         "domain": str,
+        "region": NotRequired[Literal["eu-west-2", "eu-central-1"]],
     },
 )
 
@@ -1627,11 +1739,13 @@ DomainListItem = TypedDict(
     {
         "id": str,
         "domain": str,
+        "region": str,
         "name": NotRequired[str],
         "status": str,
         "dkim_status": str,
         "spf_status": str,
         "dmarc_status": str,
+        "dkim_mode": NotRequired[Literal["easy", "byo"]],
         "verified_at": Union[str, None],
         "created_at": str,
         "receiving_enabled": bool,
@@ -1659,7 +1773,7 @@ DnsRecord = TypedDict(
 )
 
 
-# GET /v1/domains/{id} only. The background check of a verified domain's DKIM. failing once the DKIM CNAMEs or the email provider's DKIM status have fai
+# GET /v1/domains/{id} only. The background check of a verified domain's DKIM. failing once the DKIM records or the email provider's DKIM status have fa
 DomainDkimHealth = TypedDict(
     "DomainDkimHealth",
     {
@@ -1681,6 +1795,29 @@ DomainEventsItem = TypedDict(
 )
 
 
+DomainFailoverDkimRecord = TypedDict(
+    "DomainFailoverDkimRecord",
+    {
+        "type": NotRequired[str],
+        "name": NotRequired[str],
+        "value": NotRequired[str],
+        "live_check": NotRequired[Literal["match", "mismatch", "missing"]],
+        "actual_value": NotRequired[Union[str, None]],
+    },
+)
+
+
+# GET /v1/domains/{id} only. A second DKIM key SMTPfast holds for an easy domain, so mail can keep its DKIM signature if sending moves to a standby. Pub
+DomainFailoverDkim = TypedDict(
+    "DomainFailoverDkim",
+    {
+        "status": NotRequired[Literal["pending_verification", "record_missing", "ready"]],
+        "record": NotRequired[Union[DomainFailoverDkimRecord, None]],
+        "checked_at": NotRequired[Union[str, None]],
+    },
+)
+
+
 # The DNS provider found from the NS records
 DomainProvider = TypedDict(
     "DomainProvider",
@@ -1693,7 +1830,7 @@ DomainProvider = TypedDict(
 )
 
 
-# POST /v1/domains returns id, domain, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each r
+# POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check o
 Domain = TypedDict(
     "Domain",
     {
@@ -1707,14 +1844,16 @@ Domain = TypedDict(
         "verification_message": NotRequired[str],
         "next_auto_check_at": NotRequired[Union[str, None]],
         "dkim_status": NotRequired[str],
+        "dkim_mode": NotRequired[Literal["easy", "byo"]],
         "dkim_health": NotRequired[DomainDkimHealth],
+        "failover_dkim": NotRequired[Union[DomainFailoverDkim, None]],
         "spf_status": NotRequired[str],
         "dmarc_status": NotRequired[str],
         "mail_from_status": NotRequired[str],
         "mail_from_domain": NotRequired[Union[str, None]],
         "feedback_forwarding": NotRequired[bool],
         "verified_at": NotRequired[Union[str, None]],
-        "region": NotRequired[str],
+        "region": str,
         "provider": NotRequired[DomainProvider],
         "events": NotRequired[list[DomainEventsItem]],
         "dns_records": list[DnsRecord],
@@ -1804,6 +1943,7 @@ ApiKey = TypedDict(
         "created_at": str,
         "last_used_at": NotRequired[Union[str, None]],
         "revoked_at": NotRequired[Union[str, None]],
+        "disabled_at": NotRequired[Union[str, None]],
         "expires_at": NotRequired[Union[str, None]],
         "grant_expires_at": NotRequired[Union[str, None]],
     },
@@ -2586,12 +2726,107 @@ ContactEvent = TypedDict(
 )
 
 
+# type condition (and a trigger's filter). Leaves by condition_met and condition_not_met connections.
+AutomationCondition = TypedDict(
+    "AutomationCondition",
+    {
+        "type": Literal["rule", "and", "or", "in_segment", "subscribed_to_topic", "email_opened", "email_clicked", "event_since_entry"],
+        "field": NotRequired[str],
+        "operator": NotRequired[Literal["eq", "neq", "gt", "gte", "lt", "lte", "contains", "starts_with", "ends_with", "exists", "not_exists", "is_empty"]],
+        "value": NotRequired[Union[str, float, bool, None]],
+        "rules": NotRequired[list[dict[str, Any]]],
+        "segment_id": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "step_key": NotRequired[str],
+        "url": NotRequired[str],
+        "event_name": NotRequired[str],
+    },
+)
+
+
+# type delay: 1 minute to 90 days.
+AutomationDelayConfig = TypedDict(
+    "AutomationDelayConfig",
+    {
+        "duration": str,
+    },
+)
+
+
+# type add_to_segment or remove_from_segment.
+AutomationSegmentConfig = TypedDict(
+    "AutomationSegmentConfig",
+    {
+        "segment_id": str,
+    },
+)
+
+
+# type send_email. The body (markdown or html, and text when sent) must contain {{unsubscribe_url}}.
+AutomationSendEmailConfig = TypedDict(
+    "AutomationSendEmailConfig",
+    {
+        "subject": str,
+        "preview_text": NotRequired[str],
+        "markdown": NotRequired[str],
+        "html": NotRequired[str],
+        "text": NotRequired[str],
+        "from": NotRequired[str],
+        "reply_to": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "max_late_hours": NotRequired[int],
+    },
+)
+
+
+# type trigger. One of the trigger types and what it points at; Resend's { event_name } alone means an event trigger.
+AutomationTriggerConfig = TypedDict(
+    "AutomationTriggerConfig",
+    {
+        "type": NotRequired[Literal["form_confirmed", "segment_added", "topic_subscribed", "contact_created", "event", "date_property", "manual"]],
+        "form_id": NotRequired[str],
+        "segment_id": NotRequired[str],
+        "topic_id": NotRequired[str],
+        "event_name": NotRequired[str],
+        "property": NotRequired[str],
+        "recurrence": NotRequired[Literal["yearly", "once"]],
+        "offset_days": NotRequired[int],
+        "time": NotRequired[str],
+        "filter": NotRequired[AutomationCondition],
+    },
+)
+
+
+# type wait_for (or Resend's wait_for_event): wait until the contact does this, or the timeout. Leaves by event_received or timeout connections.
+AutomationWaitForConfig = TypedDict(
+    "AutomationWaitForConfig",
+    {
+        "type": NotRequired[Literal["event", "email_opened", "email_clicked"]],
+        "event_name": NotRequired[str],
+        "step_key": NotRequired[str],
+        "url": NotRequired[str],
+        "timeout": str,
+    },
+)
+
+
+# type wait_until: the next such local time.
+AutomationWaitUntilConfig = TypedDict(
+    "AutomationWaitUntilConfig",
+    {
+        "time": str,
+        "days": NotRequired[list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]]],
+        "timezone": NotRequired[Literal["contact", "team"]],
+    },
+)
+
+
 AutomationStep = TypedDict(
     "AutomationStep",
     {
         "key": str,
-        "type": Literal["trigger", "send_email", "delay", "wait_until", "condition", "add_to_segment", "remove_from_segment"],
-        "config": dict[str, Any],
+        "type": Literal["trigger", "send_email", "delay", "wait_until", "wait_for", "condition", "add_to_segment", "remove_from_segment"],
+        "config": Union[AutomationTriggerConfig, AutomationSendEmailConfig, AutomationDelayConfig, AutomationWaitUntilConfig, AutomationWaitForConfig, AutomationCondition, AutomationSegmentConfig],
     },
 )
 
@@ -2601,7 +2836,7 @@ AutomationConnection = TypedDict(
     {
         "from": str,
         "to": str,
-        "type": NotRequired[Literal["default", "condition_met", "condition_not_met"]],
+        "type": NotRequired[Literal["default", "condition_met", "condition_not_met", "event_received", "timeout"]],
     },
 )
 
@@ -2617,7 +2852,7 @@ AutomationSummaryStats = TypedDict(
 )
 
 
-# The published trigger
+# The published trigger, or the draft's before the first publish
 AutomationSummaryTrigger = TypedDict(
     "AutomationSummaryTrigger",
     {
@@ -2664,7 +2899,7 @@ AutomationPublished = TypedDict(
 )
 
 
-# The published trigger
+# The published trigger, or the draft's before the first publish
 AutomationTrigger = TypedDict(
     "AutomationTrigger",
     {
@@ -2733,6 +2968,7 @@ StartAutomationRunRequest = TypedDict(
 )
 
 
+# Null once the contact was deleted; the run stays, with exit_reason contact_deleted.
 AutomationRunContact = TypedDict(
     "AutomationRunContact",
     {
@@ -2764,7 +3000,7 @@ AutomationRun = TypedDict(
         "version": Union[int, None],
         "status": Literal["running", "completed", "exited", "failed"],
         "exit_reason": Union[str, None],
-        "contact": AutomationRunContact,
+        "contact": Union[AutomationRunContact, None],
         "step_key": Union[str, None],
         "next_run_at": NotRequired[Union[str, None]],
         "goal_reached_at": NotRequired[Union[str, None]],
@@ -2813,6 +3049,8 @@ AutomationMetrics = TypedDict(
         "goal_reached": int,
         "goal_rate": Union[float, None],
         "exit_reasons": dict[str, int],
+        "waiting_to_enter": NotRequired[int],
+        "entry_limit_per_hour": NotRequired[int],
         "steps": list[AutomationMetricsStepsItem],
     },
 )
@@ -2852,6 +3090,268 @@ EmailValidationList = TypedDict(
         "has_more": bool,
         "data": list[EmailValidation],
         "credits_used": int,
+    },
+)
+
+
+# Percentages with two decimals, as SES computes them. delivery, hard_bounce and soft_bounce are over sent; open and click over deliveries with SES open
+DeliverabilityProviderRates = TypedDict(
+    "DeliverabilityProviderRates",
+    {
+        "delivery": float,
+        "open": float,
+        "click": float,
+        "hard_bounce": float,
+        "soft_bounce": float,
+        "complaint": float,
+    },
+)
+
+
+DeliverabilityProvider = TypedDict(
+    "DeliverabilityProvider",
+    {
+        "provider": Literal["all", "gmail", "outlook", "yahoo", "apple", "other"],
+        "label": str,
+        "sent": int,
+        "delivered": int,
+        "opened": int,
+        "clicked": int,
+        "hard_bounced": int,
+        "soft_bounced": int,
+        "complained": int,
+        "rates": DeliverabilityProviderRates,
+    },
+)
+
+
+# The record to publish, when we can give it in full
+DeliverabilityRecommendationsItemDnsRecord = TypedDict(
+    "DeliverabilityRecommendationsItemDnsRecord",
+    {
+        "type": str,
+        "name": str,
+        "value": str,
+    },
+)
+
+
+DeliverabilityRecommendationsItem = TypedDict(
+    "DeliverabilityRecommendationsItem",
+    {
+        "domain": str,
+        "domain_id": str,
+        "type": str,
+        "impact": Union[Literal["high", "low"], None],
+        "status": Literal["open", "fixed"],
+        "title": str,
+        "fix": str,
+        "details": Union[str, None],
+        "dns_record": Union[DeliverabilityRecommendationsItemDnsRecord, None],
+        "link": str,
+        "created_at": Union[str, None],
+        "updated_at": Union[str, None],
+    },
+)
+
+
+DeliverabilityWindow = TypedDict(
+    "DeliverabilityWindow",
+    {
+        "days": int,
+        "from": str,
+        "to": str,
+        "totals": DeliverabilityProvider,
+        "providers": list[DeliverabilityProvider],
+    },
+)
+
+
+Deliverability = TypedDict(
+    "Deliverability",
+    {
+        "object": str,
+        "days": Literal[7, 30, 60],
+        "generated_at": str,
+        "tenant_ready": bool,
+        "window": Union[DeliverabilityWindow, None],
+        "recommendations": list[DeliverabilityRecommendationsItem],
+    },
+)
+
+
+DeliverabilityReportTotals = TypedDict(
+    "DeliverabilityReportTotals",
+    {
+        "sent": int,
+        "delivered": int,
+        "bounced": int,
+        "hard_bounced": int,
+        "soft_bounced": int,
+        "complained": int,
+        "opened": int,
+        "clicked": int,
+        "delivery_rate": Union[float, None],
+        "bounce_rate": Union[float, None],
+        "soft_bounce_rate": Union[float, None],
+        "complaint_rate": Union[float, None],
+        "open_rate": Union[float, None],
+        "click_rate": Union[float, None],
+    },
+)
+
+
+DeliverabilityReportBounceReasonsItem = TypedDict(
+    "DeliverabilityReportBounceReasonsItem",
+    {
+        "kind": Literal["hard", "soft"],
+        "reason": str,
+        "label": str,
+        "count": int,
+        "share": float,
+    },
+)
+
+
+# This month against the previous one. Null when either month has nothing to compare.
+DeliverabilityReportChange = TypedDict(
+    "DeliverabilityReportChange",
+    {
+        "sent": Union[float, None],
+        "bounce_rate": Union[float, None],
+        "complaint_rate": Union[float, None],
+    },
+)
+
+
+DeliverabilityReportDomainsItem = TypedDict(
+    "DeliverabilityReportDomainsItem",
+    {
+        "domain_id": Union[str, None],
+        "domain": Union[str, None],
+        "sent": int,
+        "delivered": int,
+        "bounced": int,
+        "hard_bounced": int,
+        "soft_bounced": int,
+        "complained": int,
+        "opened": int,
+        "clicked": int,
+        "delivery_rate": Union[float, None],
+        "bounce_rate": Union[float, None],
+        "soft_bounce_rate": Union[float, None],
+        "complaint_rate": Union[float, None],
+        "open_rate": Union[float, None],
+        "click_rate": Union[float, None],
+    },
+)
+
+
+DeliverabilityReportPrevious = TypedDict(
+    "DeliverabilityReportPrevious",
+    {
+        "month": str,
+        "totals": DeliverabilityReportTotals,
+    },
+)
+
+
+# Amazon SES Virtual Deliverability Manager's numbers for the month, by provider. Only when deliverability insights are on for the team and SES has data
+DeliverabilityReportVdm = TypedDict(
+    "DeliverabilityReportVdm",
+    {
+        "source": str,
+        "totals": DeliverabilityProvider,
+        "providers": list[DeliverabilityProvider],
+    },
+)
+
+
+DeliverabilityReport = TypedDict(
+    "DeliverabilityReport",
+    {
+        "object": str,
+        "month": str,
+        "from": str,
+        "to": str,
+        "complete": bool,
+        "generated_at": str,
+        "totals": DeliverabilityReportTotals,
+        "previous": DeliverabilityReportPrevious,
+        "change": DeliverabilityReportChange,
+        "providers": list[MailboxProviderMetrics],
+        "providers_unclassified": int,
+        "domains": list[DeliverabilityReportDomainsItem],
+        "domains_omitted": int,
+        "bounce_reasons": list[DeliverabilityReportBounceReasonsItem],
+        "vdm": NotRequired[DeliverabilityReportVdm],
+    },
+)
+
+
+Agent = TypedDict(
+    "Agent",
+    {
+        "object": str,
+        "id": str,
+        "name": str,
+        "status": Literal["active", "suspended"],
+        "address": Union[str, None],
+        "inbox_id": Union[str, None],
+        "api_key_id": Union[str, None],
+        "api_key_prefix": Union[str, None],
+        "key_status": Literal["active", "disabled", "revoked", "missing"],
+        "scopes": list[str],
+        "send_limit_per_hour": Union[int, None],
+        "send_limit_per_day": Union[int, None],
+        "allowed_recipients": Union[list[str], None],
+        "mcp_confirmations": bool,
+        "last_used_at": Union[str, None],
+        "created_at": str,
+        "updated_at": str,
+    },
+)
+
+
+AgentCreated = TypedDict(
+    "AgentCreated",
+    {
+        "object": str,
+        "id": str,
+        "name": str,
+        "status": Literal["active", "suspended"],
+        "address": Union[str, None],
+        "inbox_id": Union[str, None],
+        "api_key_id": Union[str, None],
+        "api_key_prefix": Union[str, None],
+        "key_status": Literal["active", "disabled", "revoked", "missing"],
+        "scopes": list[str],
+        "send_limit_per_hour": Union[int, None],
+        "send_limit_per_day": Union[int, None],
+        "allowed_recipients": Union[list[str], None],
+        "mcp_confirmations": bool,
+        "last_used_at": Union[str, None],
+        "created_at": str,
+        "updated_at": str,
+        "api_key": str,
+    },
+)
+
+
+SubmitFeedbackParams = TypedDict(
+    "SubmitFeedbackParams",
+    {
+        "message": str,
+        "metadata": NotRequired[dict[str, Any]],
+    },
+)
+
+
+SubmitFeedbackResponse = TypedDict(
+    "SubmitFeedbackResponse",
+    {
+        "object": Literal["feedback"],
+        "id": str,
     },
 )
 
@@ -3374,6 +3874,55 @@ SendInboxDraftResponse = TypedDict(
 )
 
 
+ListAgentsResponse = TypedDict(
+    "ListAgentsResponse",
+    {
+        "object": str,
+        "has_more": bool,
+        "data": list[Agent],
+    },
+)
+
+
+CreateAgentParams = TypedDict(
+    "CreateAgentParams",
+    {
+        "name": str,
+        "address": str,
+        "from_name": NotRequired[Union[str, None]],
+        "scopes": NotRequired[list[Literal["email:send", "email:read", "domain:read", "inbound:read", "inbound:delete"]]],
+        "send_limit_per_hour": NotRequired[Union[int, None]],
+        "send_limit_per_day": NotRequired[Union[int, None]],
+        "allowed_recipients": NotRequired[Union[list[str], None]],
+        "mcp_confirmations": NotRequired[bool],
+    },
+)
+
+
+UpdateAgentParams = TypedDict(
+    "UpdateAgentParams",
+    {
+        "name": NotRequired[str],
+        "status": NotRequired[Literal["active", "suspended"]],
+        "send_limit_per_hour": NotRequired[Union[int, None]],
+        "send_limit_per_day": NotRequired[Union[int, None]],
+        "allowed_recipients": NotRequired[Union[list[str], None]],
+        "mcp_confirmations": NotRequired[bool],
+    },
+)
+
+
+DeleteAgentResponse = TypedDict(
+    "DeleteAgentResponse",
+    {
+        "object": str,
+        "id": str,
+        "deleted": bool,
+        "inbox_deleted": bool,
+    },
+)
+
+
 ListContactPropertiesResponse = TypedDict(
     "ListContactPropertiesResponse",
     {
@@ -3483,6 +4032,7 @@ GetCapabilitiesResponse = TypedDict(
         "scopes": list[str],
         "team_id": Union[str, None],
         "team_sending_status": Union[str, None],
+        "team_sending_paused": NotRequired[bool],
         "account": GetCapabilitiesResponseAccount,
         "send_checks": GetCapabilitiesResponseSendChecks,
         "rate_limit": GetCapabilitiesResponseRateLimit,
@@ -3691,6 +4241,24 @@ DeleteAutomationResponse = TypedDict(
         "object": str,
         "id": str,
         "deleted": bool,
+    },
+)
+
+
+SendAutomationStepTestParams = TypedDict(
+    "SendAutomationStepTestParams",
+    {
+        "to": str,
+    },
+)
+
+
+SendAutomationStepTestResponse = TypedDict(
+    "SendAutomationStepTestResponse",
+    {
+        "object": str,
+        "id": str,
+        "status": str,
     },
 )
 
@@ -4217,6 +4785,16 @@ PreviewFormWelcomeEmailParams = TypedDict(
 PreviewFormWelcomeEmailResponse: TypeAlias = dict[str, Any]
 
 
+ListFormSubmissionsResponse = TypedDict(
+    "ListFormSubmissionsResponse",
+    {
+        "object": str,
+        "has_more": bool,
+        "data": list[FormSubmission],
+    },
+)
+
+
 ApproveAllPendingSignupsParams = TypedDict(
     "ApproveAllPendingSignupsParams",
     {
@@ -4233,6 +4811,7 @@ ApproveAllPendingSignupsResponse = TypedDict(
         "remaining": int,
         "skipped_undeliverable": int,
         "skipped_tor": int,
+        "skipped_held": int,
     },
 )
 
