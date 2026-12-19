@@ -1728,7 +1728,10 @@ AddDomainRequest = TypedDict(
     "AddDomainRequest",
     {
         "domain": str,
-        "region": NotRequired[Literal["eu-west-2", "eu-central-1"]],
+        "region": NotRequired[Literal["eu-west-2", "eu-central-1", "us-east-1", "ap-northeast-1"]],
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
     },
 )
 
@@ -1748,6 +1751,9 @@ DomainListItem = TypedDict(
         "dkim_mode": NotRequired[Literal["easy", "byo"]],
         "verified_at": Union[str, None],
         "created_at": str,
+        "open_tracking": bool,
+        "click_tracking": bool,
+        "transactional_tracking": bool,
         "receiving_enabled": bool,
         "receiving_status": str,
     },
@@ -1830,7 +1836,7 @@ DomainProvider = TypedDict(
 )
 
 
-# POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check o
+# POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail,
 Domain = TypedDict(
     "Domain",
     {
@@ -1851,6 +1857,9 @@ Domain = TypedDict(
         "dmarc_status": NotRequired[str],
         "mail_from_status": NotRequired[str],
         "mail_from_domain": NotRequired[Union[str, None]],
+        "open_tracking": bool,
+        "click_tracking": bool,
+        "transactional_tracking": bool,
         "feedback_forwarding": NotRequired[bool],
         "verified_at": NotRequired[Union[str, None]],
         "region": str,
@@ -2416,7 +2425,7 @@ BillingNextTierPrice = TypedDict(
 )
 
 
-# The plan above this one, with its price and limits; null on the top plan
+# The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.
 BillingNextTier = TypedDict(
     "BillingNextTier",
     {
@@ -4091,7 +4100,7 @@ RedeemActivationInviteResponse = TypedDict(
 CreateActivationCheckoutParams = TypedDict(
     "CreateActivationCheckoutParams",
     {
-        "plan": Literal["starter", "growth", "scale"],
+        "plan": Literal["starter", "growth", "scale", "scale_500k", "scale_1m"],
         "interval": NotRequired[Literal["monthly", "yearly"]],
     },
 )
@@ -4155,7 +4164,7 @@ RevokeTeamInviteResponse: TypeAlias = dict[str, Any]
 CreateBillingCheckoutParams = TypedDict(
     "CreateBillingCheckoutParams",
     {
-        "plan": Literal["starter", "growth", "scale"],
+        "plan": Literal["starter", "growth", "scale", "scale_500k", "scale_1m"],
         "interval": NotRequired[Literal["monthly", "yearly"]],
     },
 )
@@ -4378,6 +4387,9 @@ ListDomainsResponse = TypedDict(
 UpdateDomainReceivingParams = TypedDict(
     "UpdateDomainReceivingParams",
     {
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
         "receiving_enabled": NotRequired[bool],
         "feedback_forwarding": NotRequired[bool],
     },
@@ -4389,6 +4401,9 @@ UpdateDomainReceivingResponse = TypedDict(
     {
         "id": NotRequired[str],
         "receiving": NotRequired[DomainReceiving],
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
         "feedback_forwarding": NotRequired[bool],
     },
 )
