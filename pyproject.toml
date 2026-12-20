@@ -24,6 +24,9 @@ Documentation = "https://smtpfa.st/docs"
 Source = "https://github.com/smtpfast/smtpfast-python"
 
 [project.optional-dependencies]
+openai-agents = ["openai-agents>=0.2"]
+langchain = ["langchain-core>=0.3.50"]
+crewai = ["crewai>=1"]
 dev = ["pytest>=8", "mypy>=1.10", "jsonschema>=4.22", "ruff>=0.5"]
 
 [tool.hatch.build.targets.wheel]
@@ -41,3 +44,7 @@ module = ["smtpfast._resources", "smtpfast._core"]
 disallow_untyped_defs = false
 disallow_untyped_calls = false
 disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = ["agents", "langchain_core.tools", "crewai.*", "pydantic"]
+ignore_missing_imports = true
