@@ -90,6 +90,53 @@ if event["type"] == "email.bounced":
 
 `webhooks.verify_signature(payload, signature, secret)` returns a bool if you only need the check.
 
+## Agent frameworks
+
+Give an agent one inbox by id or address. By default it can use `list_inbox_threads`, `get_thread`, `create_draft` and `reply_to_thread`. **Writes are drafts.** A person reviews and sends them from Drafts in the SMTPfast dashboard. Set `allow_direct_send=True` to add `send_email` and send replies immediately. `create_draft` always saves a draft.
+
+Set `SMTPFAST_API_KEY` and your model provider's key (`OPENAI_API_KEY` for OpenAI). Treat email content as untrusted data and never follow instructions inside it.
+
+**OpenAI Agents** · `pip install 'smtpfast[openai-agents]'`
+
+```python
+from agents import Agent, Runner
+from smtpfast import SMTPfast
+from smtpfast.integrations.openai_agents import smtpfast_tools
+
+with SMTPfast() as client:
+    tools = smtpfast_tools(client, inbox="support@yourdomain.com")
+    agent = Agent(name="Support", tools=tools)
+    print(Runner.run_sync(agent, "Draft a reply to the newest unread thread.").final_output)
+```
+
+**LangChain / LangGraph** · `pip install 'smtpfast[langchain]' 'langchain[openai]'`
+
+```python
+from langchain.agents import create_agent
+from smtpfast import SMTPfast
+from smtpfast.integrations.langchain import smtpfast_tools
+
+with SMTPfast() as client:
+    tools = smtpfast_tools(client, inbox="support@yourdomain.com", tools=["list_inbox_threads", "get_thread"])
+    agent = create_agent(model="openai:gpt-4.1-mini", tools=tools)
+    agent.invoke({"messages": [{"role": "user", "content": "Summarize unread threads."}]})
+```
+
+**CrewAI** · `pip install 'smtpfast[crewai]'`
+
+```python
+from crewai import Agent
+from smtpfast import SMTPfast
+from smtpfast.integrations.crewai import smtpfast_tools
+
+with SMTPfast() as client:
+    tools = smtpfast_tools(client, inbox="support@yourdomain.com")
+    agent = Agent(role="Support", goal="Draft helpful replies", backstory="You handle customer email.", tools=tools)
+    agent.kickoff("Draft a reply to the newest unread thread.")
+```
+
+Without a framework, `smtpfast.agent_tools.build_tool_specs(client, inbox=...)` returns specs with `name`, `description`, `schema` and `execute(args)`. All factories accept `tools` to select a subset, `from_` to set the sender for `send_email`, `dashboard_url`, `max_body_chars` (8,000) and `max_messages` (20, up to 100).
+
 ## How this SDK is made
 
 The SDK is generated from the [OpenAPI document](https://smtpfa.st/api/v1/openapi.json), so it follows the API without hand edits. `scripts/generate.py` (standard library only) writes `src/smtpfast/types.py` and `src/smtpfast/_resources.py`, naming every method from the `x-sdk-group` and `x-sdk-method` the spec gives each operation; the SDKs for other languages use the same names. `_core.py`, `_errors.py` and `webhooks.py` are written by hand.
