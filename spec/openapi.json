@@ -1705,7 +1705,7 @@
       "post": {
         "operationId": "validateEmail",
         "summary": "Validate an email address",
-        "description": "Check whether an address can receive mail before you send to it or store it. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. When SES cannot answer a single check the answer is 503 with Retry-After, and nothing is charged. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.",
+        "description": "Check whether an address can receive mail before you send to it or store it. A hard bounce on your team's suppression list in the last 90 days returns undeliverable as a free local answer (source local). Complaints do not qualify. Syntax, disposable domain and mail server checks (source local) and repeats within 30 days of your team's own mailbox check (source cache) are also free. Only public DNS answers are shared across teams for 24 hours. Mailbox checks (source ses) use your team's included checks first. Each month Starter includes 50, Growth 250 and every Scale tier 500. Unused checks expire when the monthly email allowance resets. Each extra check costs $0.015 (15 prepaid email credits). Without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (free answers and estimates count, with a lower limit in the team's first 14 days). Past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. When SES cannot answer a single check the answer is 503 with Retry-After, and nothing is charged. Available to teams with email validation enabled. Other teams get 404. Requires the email:send scope.",
         "tags": [
           "Emails"
         ],
@@ -1773,11 +1773,42 @@
             }
           },
           "402": {
-            "description": "Plan limit reached - upgrade the plan to add more",
+            "description": "Prepaid credits cannot cover the extra mailbox checks. The request uses no checks or credits.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "credits_needed",
+                    "credit_balance",
+                    "included_remaining"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "insufficient_credits"
+                      ]
+                    },
+                    "credits_needed": {
+                      "type": "integer",
+                      "description": "Total credits needed after applying included checks"
+                    },
+                    "credit_balance": {
+                      "type": "integer"
+                    },
+                    "included_remaining": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "example": 49,
+                      "description": "Included mailbox checks left for this team in the current UTC month"
+                    }
+                  }
                 }
               }
             }
@@ -1833,11 +1864,33 @@
             }
           },
           "503": {
-            "description": "Amazon SES could not answer - retry after the Retry-After header; nothing was charged",
+            "description": "Amazon SES could not answer. Retry after the Retry-After header. Nothing was charged.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "included_remaining"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "validation_unavailable"
+                      ]
+                    },
+                    "included_remaining": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "example": 49,
+                      "description": "Included mailbox checks left for this team in the current UTC month"
+                    }
+                  }
                 }
               }
             }
@@ -1853,7 +1906,7 @@
       "post": {
         "operationId": "validateEmailBatch",
         "summary": "Validate up to 100 addresses",
-        "description": "Check up to 100 addresses in one request; the same address twice is checked once. Our free checks run first (syntax, a list of disposable domains, and whether the domain can take mail); when they answer, nothing is charged (source local). An address this team itself had a paid check of in the last 30 days comes from the cache, also free (source cache); another team's checks never count. Every other address is a paid check of 15 email credits from the team's prepaid credits (source ses), never from the monthly email allowance; without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (every source counts, a lower number in the team's first 14 days); past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. The credits for every paid check in the batch are taken together, so a batch the credits do not cover is refused whole. An address SES cannot answer comes back unknown with credits_used 0. Available to teams with email validation enabled; other teams get 404. Requires the email:send scope.",
+        "description": "Check up to 100 addresses in one request. The same address twice is checked once. A hard bounce on your team's suppression list in the last 90 days returns undeliverable as a free local answer (source local). Complaints do not qualify. Syntax, disposable domain and mail server checks (source local) and repeats within 30 days of your team's own mailbox check (source cache) are also free. Only public DNS answers are shared across teams for 24 hours. Mailbox checks (source ses) use your team's included checks first. Each month Starter includes 50, Growth 250 and every Scale tier 500. Unused checks expire when the monthly email allowance resets. Each extra check costs $0.015 (15 prepaid email credits). Without enough credits the answer is 402 and nothing is charged. A check that SES cannot answer is refunded. Paid plans only, with at least one verified sending domain (403 otherwise). Each team may check a number of addresses per UTC day (free answers and estimates count, with a lower limit in the team's first 14 days). Past it the answer is 429 until midnight UTC. Send an Idempotency-Key header to make a retry safe: within 24 hours the same key and body return the first answer without charging again, and a different body with that key is a 409. A key limited to inboxes, recipients or a send limit is refused with 403. Included checks apply in input order. If credits cannot cover the remaining checks, the whole batch is refused. An address SES cannot answer comes back unknown with credits_used 0. Use POST /v1/emails/validate/estimate to preview the cost. Available to teams with email validation enabled. Other teams get 404. Requires the email:send scope.",
         "tags": [
           "Emails"
         ],
@@ -1942,7 +1995,8 @@
                       "credits_used": 0
                     }
                   ],
-                  "credits_used": 15
+                  "credits_used": 15,
+                  "included_remaining": 0
                 }
               }
             }
@@ -1968,11 +2022,42 @@
             }
           },
           "402": {
-            "description": "Plan limit reached - upgrade the plan to add more",
+            "description": "Prepaid credits cannot cover the extra mailbox checks. The request uses no checks or credits.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code",
+                    "credits_needed",
+                    "credit_balance",
+                    "included_remaining"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "insufficient_credits"
+                      ]
+                    },
+                    "credits_needed": {
+                      "type": "integer",
+                      "description": "Total credits needed after applying included checks"
+                    },
+                    "credit_balance": {
+                      "type": "integer"
+                    },
+                    "included_remaining": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "example": 49,
+                      "description": "Included mailbox checks left for this team in the current UTC month"
+                    }
+                  }
                 }
               }
             }
@@ -2032,6 +2117,131 @@
           "emails"
         ],
         "x-sdk-method": "validateBatch"
+      }
+    },
+    "/v1/emails/validate/estimate": {
+      "post": {
+        "operationId": "estimateEmailValidation",
+        "summary": "Estimate the cost of a validation batch",
+        "description": "Send the same addresses as a batch to estimate credits after free answers and included checks. Local answers include hard bounces on your team's suppression list in the last 90 days. Each distinct address after trimming and lowercasing counts toward the same daily validation limit as a live batch (429 with Retry-After). Estimates skip SES, store no validation results and use no included checks or credits. Each request returns a fresh estimate, even with an Idempotency-Key. Requires a paid plan, a verified sending domain and an unrestricted key with the email:send scope. Available to teams with email validation enabled. Other teams get 404.",
+        "tags": [
+          "Emails"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "emails"
+                ],
+                "properties": {
+                  "emails": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 320
+                    },
+                    "example": [
+                      "jane@example.org",
+                      "info@example.net"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimated credits for the distinct addresses in the batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailValidationEstimate"
+                },
+                "example": {
+                  "object": "email_validation_estimate",
+                  "total": 2,
+                  "free_answers": {
+                    "local": 1,
+                    "cache": 0
+                  },
+                  "needs_mailbox_check": 1,
+                  "included_remaining": 0,
+                  "credits_estimate": 15
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - check your payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "emails"
+        ],
+        "x-sdk-method": "estimateValidation"
       }
     },
     "/v1/emails/receiving": {
@@ -8351,7 +8561,7 @@
       "post": {
         "operationId": "createContact",
         "summary": "Create a contact",
-        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them, or with on_conflict skip leaves them alone, and says per contact whether it was created. topics sets topic choices, as in Resend. With skip_invalid the bulk form imports the valid contacts and lists the others in errors. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility.",
+        "description": "Create one contact, or send { contacts: [...] } to create or update up to 500 at once. The single form returns 409 when the email already exists; the bulk form matches existing contacts by email and updates them, or with on_conflict skip leaves them alone, and says per contact whether it was created. topics sets topic choices, as in Resend. With skip_invalid the bulk form imports the valid contacts and lists the others in errors. New contacts count against the contact limit of the team's own plan; only new addresses count. Over the limit the request is refused whole with 402 and { error, used, limit }, plus attempted_new and would_be_over for the bulk form. A team already above a lower limit keeps its contacts. Supports firstName/lastName and first_name/last_name aliases for Resend compatibility. Teams with background imports enabled can preview a provider export by sending source (mailchimp, substack or beehiiv) and files with the original name, encoding gzip and base64 gzip bytes. Up to 500,000 rows, 28 MiB compressed, 120 MiB unpacked and 39 MiB of JSON. Review mappings, then resend with preview false and the signed preview_token. A 202 returns a job. Only one import per team can be queued or running.",
         "tags": [
           "Contacts"
         ],
@@ -8386,6 +8596,16 @@
                       "$ref": "#/components/schemas/ContactBatchCreated"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Provider import queued. Poll GET /v1/contacts/imports/{id} for progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactImportJob"
                 }
               }
             }
@@ -8439,6 +8659,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Import request too large."
           },
           "429": {
             "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
@@ -8599,6 +8822,301 @@
           "contacts"
         ],
         "x-sdk-method": "list"
+      }
+    },
+    "/v1/contacts/imports": {
+      "get": {
+        "operationId": "listContactImports",
+        "summary": "List contact imports",
+        "description": "List this team's background imports, newest first. Requires contact:read and background imports enabled.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact imports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "has_more",
+                    "data"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "example": "list"
+                    },
+                    "has_more": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContactImportJob"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "contacts",
+          "imports"
+        ],
+        "x-sdk-method": "list"
+      }
+    },
+    "/v1/contacts/imports/{id}": {
+      "get": {
+        "operationId": "getContactImport",
+        "summary": "Get a contact import",
+        "description": "Read a background import for this team. Poll every two seconds while queued or running. Requires contact:read.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Import job ID from the 202 response",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current progress or final counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactImportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "contacts",
+          "imports"
+        ],
+        "x-sdk-method": "get"
+      }
+    },
+    "/v1/contacts/imports/{id}/cancel": {
+      "post": {
+        "operationId": "cancelContactImport",
+        "summary": "Cancel a contact import",
+        "description": "Stop a queued or running import and discard its remaining rows. Completed batches and all imported suppressions stay saved. Repeating this request returns the current job. Requires contact:write.",
+        "tags": [
+          "Contacts"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Import job ID from the 202 response",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canceled or already finished import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactImportJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - domain not verified or insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded - retry after the period indicated in the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-sdk-group": [
+          "contacts",
+          "imports"
+        ],
+        "x-sdk-method": "cancel"
       }
     },
     "/v1/contacts/export": {
@@ -9637,7 +10155,7 @@
                         "tier": {
                           "type": "string",
                           "example": "growth",
-                          "description": "The team's plan: free, starter, growth or scale, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
+                          "description": "The team's plan: free, starter, growth, scale, scale_500k or scale_1m, the same for every member's key; rate_limit.per_second follows it. A team that has no plan says free (see plan_status)."
                         },
                         "plan_status": {
                           "type": "string",
@@ -9734,7 +10252,7 @@
       "get": {
         "operationId": "getUsage",
         "summary": "Usage against the plan",
-        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and prepaid credits are an extra field. Every limit is the team's own: its plan, its monthly emails and its credits. Contacts and segments are counted per team. Requires no scope.",
+        "description": "Usage and plan limits in the same shape as Resend's GET /usage: emails in the last 24 hours and this month (with the reset time), contacts, segments, broadcasts this month, domains, and the rate limit. A null limit means no cap. Received mail does not count against the email limit, and extra fields show prepaid credits and included mailbox checks left this month. Every limit is the team's own: its plan, its monthly emails and its credits. Contacts and segments are counted per team. Requires no scope.",
         "tags": [
           "Account"
         ],
@@ -10203,7 +10721,9 @@
                     "enum": [
                       "starter",
                       "growth",
-                      "scale"
+                      "scale",
+                      "scale_500k",
+                      "scale_1m"
                     ]
                   },
                   "interval": {
@@ -11198,6 +11718,13 @@
                       "used": 3,
                       "limit": 50
                     },
+                    "email_validations": {
+                      "checks": 120,
+                      "paid_checks": 0,
+                      "credits_used": 0,
+                      "included_limit": 250,
+                      "included_remaining": 210
+                    },
                     "domains": {
                       "used": 2,
                       "limit": null
@@ -11211,15 +11738,16 @@
                     "plan": "scale",
                     "name": "Scale",
                     "price": {
-                      "monthly": 4900,
-                      "yearly": 49000,
+                      "monthly": 3900,
+                      "yearly": 39000,
                       "currency": "USD"
                     },
                     "limits": {
-                      "emails": 300000,
+                      "emails": 200000,
                       "contacts": 150000,
                       "segments": 200,
                       "broadcasts": 200,
+                      "validation_checks_included": 500,
                       "domains": null,
                       "members": 25
                     }
@@ -11318,7 +11846,9 @@
                     "enum": [
                       "starter",
                       "growth",
-                      "scale"
+                      "scale",
+                      "scale_500k",
+                      "scale_1m"
                     ],
                     "description": "The plan to move to"
                   },
@@ -13481,6 +14011,16 @@
               }
             }
           },
+          "413": {
+            "description": "Payload too large - over a size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
             "content": {
@@ -13969,6 +14509,16 @@
           },
           "409": {
             "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large - over a size limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -15377,7 +15927,7 @@
       "post": {
         "operationId": "sendAutomationStepTest",
         "summary": "Send a test of an automation email step",
-        "description": "One copy of an email step of the draft, as it is now, to a team member's own address, with the same checks as a broadcast test (verified sender, unsubscribe link, content). Merge tags use a sample contact. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "description": "One copy of an email step of the draft, as it is now, to a team member's own address, with the same checks as a broadcast test (verified sender, unsubscribe link, content). Merge tags use a sample contact. The API and dashboard share a limit of 20 step tests per team per hour. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
         "tags": [
           "Automations"
         ],
@@ -15398,6 +15948,16 @@
             "description": "The step key",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Up to 255 characters are used. Retry the same step and recipient within 24 hours to get the first email id. Reusing the key for another request returns 409.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
             }
           }
         ],
@@ -15501,6 +16061,26 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large - over a size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request is well formed but cannot be carried out in the current state, for example an unpublished template",
             "content": {
@@ -15542,7 +16122,7 @@
       "get": {
         "operationId": "getAutomationMetrics",
         "summary": "Get automation metrics",
-        "description": "For runs that started in the window: how many entered, are running, completed, exited (by reason), failed and reached the goal, and per step what was sent, skipped, delivered, opened, clicked and bounced, the yes and no of each condition, and how many runs wait there now. Test runs are left out. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
+        "description": "For runs that started in the window: how many entered, are running, completed, exited (by reason), failed and reached the goal, and per step what was sent, skipped, delivered, opened, clicked and bounced, the yes and no of each condition, and how many runs wait there now. Every step appears in flow order, including steps with no activity. Across versions, activity on removed steps follows the published flow. Test runs are left out. Available to teams with automations enabled; other teams get 404. Requires the email:read scope.",
         "tags": [
           "Automations"
         ],
@@ -15613,6 +16193,21 @@
                     "suppressed": 4
                   },
                   "steps": [
+                    {
+                      "key": "trigger",
+                      "sent": 0,
+                      "skipped": 0,
+                      "condition_yes": 0,
+                      "condition_no": 0,
+                      "done": 0,
+                      "delivered": 0,
+                      "opened": 0,
+                      "clicked": 0,
+                      "unsubscribed": 0,
+                      "bounced": 0,
+                      "complained": 0,
+                      "waiting_now": 0
+                    },
                     {
                       "key": "welcome",
                       "sent": 410,
@@ -15922,7 +16517,7 @@
       "post": {
         "operationId": "startAutomationRun",
         "summary": "Start an automation run",
-        "description": "Put one existing contact into an active automation, whatever its trigger. The entry filter, consent, the re-entry rule and the hourly entry cap apply. test: true runs it with every wait cut to one minute, for a team member's own address only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
+        "description": "Put one existing contact into an active automation, whatever its trigger. If supplied together, contact_id and email must name the same contact. The entry filter, consent, the re-entry rule and the hourly entry cap apply. test: true runs it with every wait cut to one minute, for a team member's own address only. Available to teams with automations enabled; other teams get 404. Requires the email:send scope, and a key without inbox, recipient or send limits.",
         "tags": [
           "Automations"
         ],
@@ -16029,6 +16624,16 @@
           },
           "409": {
             "description": "Conflict - the resource already exists or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large - over a size limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -19785,7 +20390,7 @@
       "post": {
         "operationId": "addDomain",
         "summary": "Add a domain",
-        "description": "Register a new sending domain. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).",
+        "description": "Register a new sending domain. Tracking defaults to on. Set open_tracking and click_tracking as in Resend, and transactional_tracking to control tracking for transactional email. Returns the DNS records that must be configured before the domain can be verified. 400 for a webmail, free-hosting or SMTPfast domain. 409 with code domain_identity_exists when the email provider still holds the domain from an earlier setup that no account owns; support releases it. Limited to 3 per hour per team (429 with Retry-After).",
         "tags": [
           "Domains"
         ],
@@ -19795,6 +20400,12 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AddDomainRequest"
+              },
+              "example": {
+                "domain": "yourapp.com",
+                "open_tracking": true,
+                "click_tracking": true,
+                "transactional_tracking": false
               }
             }
           }
@@ -19814,6 +20425,9 @@
                   "region": "eu-west-2",
                   "status": "pending",
                   "dkim_mode": "easy",
+                  "open_tracking": true,
+                  "click_tracking": true,
+                  "transactional_tracking": false,
                   "dns_records": [
                     {
                       "type": "CNAME",
@@ -20258,7 +20872,7 @@
       "patch": {
         "operationId": "updateDomainReceiving",
         "summary": "Update domain settings",
-        "description": "Change one domain setting per request: send receiving_enabled or feedback_forwarding. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.",
+        "description": "Send any combination of open_tracking, click_tracking and transactional_tracking. Omitted settings stay unchanged. Send receiving_enabled or feedback_forwarding alone in a separate request. receiving_enabled turns inbound email on or off for a verified domain (paid plans) and returns the MX record to publish and the receiving status: disabled, pending, active or failed. Enabling receiving returns 422 with code inbound_region_not_available if the domain's region does not support inbound email. feedback_forwarding turns the email provider's raw bounce and complaint copies to your Return-Path address on or off; bounces and complaints always show in the dashboard and webhooks. Requires the domain:write scope and an owner or admin.",
         "tags": [
           "Domains",
           "Receiving"
@@ -20278,9 +20892,29 @@
           "required": true,
           "content": {
             "application/json": {
+              "example": {
+                "open_tracking": true,
+                "click_tracking": true,
+                "transactional_tracking": false
+              },
               "schema": {
                 "type": "object",
                 "properties": {
+                  "open_tracking": {
+                    "type": "boolean",
+                    "example": true,
+                    "description": "Add an open pixel to emails from this domain. On for new domains."
+                  },
+                  "click_tracking": {
+                    "type": "boolean",
+                    "example": true,
+                    "description": "Rewrite links to record clicks. On for new domains."
+                  },
+                  "transactional_tracking": {
+                    "type": "boolean",
+                    "example": false,
+                    "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+                  },
                   "receiving_enabled": {
                     "type": "boolean"
                   },
@@ -20295,7 +20929,7 @@
         },
         "responses": {
           "200": {
-            "description": "The settings that were changed",
+            "description": "All three tracking settings after a tracking change, or the receiving or feedback setting that changed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20307,6 +20941,21 @@
                     "receiving": {
                       "$ref": "#/components/schemas/DomainReceiving"
                     },
+                    "open_tracking": {
+                      "type": "boolean",
+                      "example": true,
+                      "description": "Add an open pixel to emails from this domain. On for new domains."
+                    },
+                    "click_tracking": {
+                      "type": "boolean",
+                      "example": true,
+                      "description": "Rewrite links to record clicks. On for new domains."
+                    },
+                    "transactional_tracking": {
+                      "type": "boolean",
+                      "example": false,
+                      "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+                    },
                     "feedback_forwarding": {
                       "type": "boolean",
                       "description": "Present when feedback_forwarding was sent"
@@ -20315,17 +20964,9 @@
                 },
                 "example": {
                   "id": "dom_xyz789",
-                  "receiving": {
-                    "enabled": true,
-                    "status": "pending",
-                    "mx_record": {
-                      "type": "MX",
-                      "priority": 10,
-                      "value": "inbound-smtp.eu-west-2.amazonaws.com"
-                    },
-                    "published_mx": [],
-                    "competing_mx": []
-                  }
+                  "open_tracking": true,
+                  "click_tracking": true,
+                  "transactional_tracking": false
                 }
               }
             }
@@ -27732,7 +28373,7 @@
           "from": {
             "type": "string",
             "format": "email",
-            "description": "Sender email address (must belong to a verified domain)",
+            "description": "Sender on a verified domain. For POST /v1/emails only, teams with the test sender enabled can use onboarding@test.smtpfa.st for verified team addresses only (including Cc, Bcc and reply_to). No attachments, custom routing headers or tracking. Limits per UTC day are 10 recipients per team and 500 platform-wide.",
             "example": "hello@yourapp.com"
           },
           "to": {
@@ -27871,12 +28512,12 @@
           },
           "track_clicks": {
             "type": "boolean",
-            "description": "Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the account's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track=\"off\" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.",
+            "description": "Not in Resend, which sets tracking per domain. Rewrite this email's links through the click tracker (true) or send them exactly as written (false). Left out, the sending domain's tracking settings apply, including the setting for transactional email, except that a contact-form relay (every recipient on the From domain or a parent or subdomain of it, Reply-To on an unrelated domain, not sent from an inbox) gets no click tracking. Over SMTP, set the X-SMTPfast-Track-Clicks header to true or false instead; it is removed before sending. To keep one link out of tracking, such as a password reset link with a token, add data-smtpfast-track=\"off\" to its <a> tag; the attribute is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Click tracking is available on every plan.",
             "example": false
           },
           "track_opens": {
             "type": "boolean",
-            "description": "Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the account's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.",
+            "description": "Not in Resend. Add the open-tracking pixel to this email (true) or not (false). Left out, the sending domain's tracking settings apply. Over SMTP, set the X-SMTPfast-Track-Opens header to true or false instead; it is removed before sending. null is the same as leaving it out; any other value that is not true or false is refused with 400. Open tracking is available on every plan.",
             "example": false
           },
           "html": {
@@ -28670,6 +29311,113 @@
           }
         }
       },
+      "ContactImportJob": {
+        "type": "object",
+        "example": {
+          "object": "contact_import_job",
+          "id": "c8ba60b4-9c67-41ef-802a-fbf3829d377b",
+          "source": "beehiiv",
+          "status": "queued",
+          "total": 2,
+          "processed": 0,
+          "created": 0,
+          "updated": 0,
+          "skipped": 1,
+          "suppressed": 0,
+          "error": null,
+          "created_at": "2026-03-01T09:00:00.000Z",
+          "updated_at": "2026-03-01T09:00:00.000Z",
+          "finished_at": null
+        },
+        "required": [
+          "object",
+          "id",
+          "source",
+          "status",
+          "total",
+          "processed",
+          "created",
+          "updated",
+          "skipped",
+          "suppressed",
+          "error",
+          "created_at",
+          "updated_at",
+          "finished_at"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "contact_import_job"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mailchimp",
+              "substack",
+              "beehiiv"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed",
+              "canceled"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "description": "Unique contacts accepted after preview."
+          },
+          "processed": {
+            "type": "integer",
+            "description": "Contacts saved in completed batches."
+          },
+          "created": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Rows excluded during preview. Excluded from total."
+          },
+          "suppressed": {
+            "type": "integer",
+            "description": "Addresses suppressed at admission for unsubscribes or bounces, including rows not yet processed."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ContactCreated": {
         "type": "object",
         "required": [
@@ -28785,7 +29533,7 @@
           "tier": {
             "type": "string",
             "example": "growth",
-            "description": "The team's own plan: free, starter, growth or scale."
+            "description": "The team's own plan: free, starter, growth, scale, scale_500k or scale_1m."
           }
         }
       },
@@ -29259,7 +30007,7 @@
           "tier": {
             "type": "string",
             "example": "starter",
-            "description": "The plan: free, starter, growth or scale."
+            "description": "The plan: free, starter, growth, scale, scale_500k or scale_1m."
           }
         }
       },
@@ -31914,10 +32662,27 @@
             "type": "string",
             "enum": [
               "eu-west-2",
-              "eu-central-1"
+              "eu-central-1",
+              "us-east-1",
+              "ap-northeast-1"
             ],
             "default": "eu-west-2",
-            "description": "Where we send from and store mail for this domain. Choose eu-west-2 (London, the default) or eu-central-1 (Frankfurt, if available to your team). You cannot change it later."
+            "description": "Where we send from and store mail for this domain. Availability depends on your account. An unavailable region returns HTTP 422 with code region_not_available and the list of allowed_regions. You cannot change the region later."
+          },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
           }
         }
       },
@@ -31935,7 +32700,10 @@
           "verified_at",
           "created_at",
           "receiving_enabled",
-          "receiving_status"
+          "receiving_status",
+          "open_tracking",
+          "click_tracking",
+          "transactional_tracking"
         ],
         "properties": {
           "id": {
@@ -31994,6 +32762,21 @@
             "format": "date-time",
             "example": "2026-04-05T12:00:00Z"
           },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
+          },
           "receiving_enabled": {
             "type": "boolean",
             "example": false
@@ -32013,9 +32796,12 @@
           "region",
           "status",
           "dns_records",
-          "created_at"
+          "created_at",
+          "open_tracking",
+          "click_tracking",
+          "transactional_tracking"
         ],
-        "description": "POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.",
+        "description": "POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check of each record and the receiving settings.",
         "properties": {
           "id": {
             "type": "string",
@@ -32253,6 +33039,21 @@
               "null"
             ],
             "example": "bounce.yourapp.com"
+          },
+          "open_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Add an open pixel to emails from this domain. On for new domains."
+          },
+          "click_tracking": {
+            "type": "boolean",
+            "example": true,
+            "description": "Rewrite links to record clicks. On for new domains."
+          },
+          "transactional_tracking": {
+            "type": "boolean",
+            "example": false,
+            "description": "Apply the domain's tracking settings to transactional email. On for new domains. A per-email choice takes precedence."
           },
           "feedback_forwarding": {
             "type": "boolean",
@@ -33403,6 +34204,7 @@
         "required": [
           "object",
           "emails",
+          "email_validations",
           "contacts",
           "segments",
           "broadcasts",
@@ -33415,6 +34217,26 @@
           "object": {
             "type": "string",
             "example": "usage"
+          },
+          "email_validations": {
+            "type": "object",
+            "description": "Mailbox checks reset with the monthly email allowance.",
+            "required": [
+              "included_limit",
+              "included_remaining"
+            ],
+            "properties": {
+              "included_limit": {
+                "type": "integer",
+                "example": 250,
+                "description": "Mailbox checks included each month"
+              },
+              "included_remaining": {
+                "type": "integer",
+                "example": 210,
+                "description": "Included checks left this month"
+              }
+            }
           },
           "emails": {
             "type": "object",
@@ -33830,7 +34652,7 @@
               "tier": {
                 "type": "string",
                 "example": "growth",
-                "description": "The team's plan: free, starter, growth or scale. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails."
+                "description": "The team's plan: free, starter, growth, scale, scale_500k or scale_1m. sent and limit are the team's own quota, which every member's sends count against; delivered and bounced count the team's emails."
               }
             }
           },
@@ -34361,7 +35183,7 @@
           "plan": {
             "type": "string",
             "example": "growth",
-            "description": "free, starter, growth or scale"
+            "description": "free, starter, growth, scale, scale_500k or scale_1m"
           },
           "interval": {
             "type": [
@@ -34602,18 +35424,30 @@
                 "required": [
                   "checks",
                   "paid_checks",
-                  "credits_used"
+                  "credits_used",
+                  "included_limit",
+                  "included_remaining"
                 ],
                 "properties": {
+                  "included_limit": {
+                    "type": "integer",
+                    "example": 250,
+                    "description": "Mailbox checks included each month"
+                  },
+                  "included_remaining": {
+                    "type": "integer",
+                    "example": 0,
+                    "description": "Included checks left this month"
+                  },
                   "checks": {
                     "type": "integer",
-                    "example": 120,
-                    "description": "Addresses checked, free and paid"
+                    "example": 320,
+                    "description": "All addresses checked, including free and cached results"
                   },
                   "paid_checks": {
                     "type": "integer",
                     "example": 40,
-                    "description": "Paid Amazon SES checks"
+                    "description": "Mailbox checks charged to prepaid credits"
                   },
                   "credits_used": {
                     "type": "integer",
@@ -34629,7 +35463,7 @@
               "object",
               "null"
             ],
-            "description": "The plan above this one, with its price and limits; null on the top plan",
+            "description": "The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.",
             "required": [
               "plan",
               "name",
@@ -34656,11 +35490,11 @@
                 "properties": {
                   "monthly": {
                     "type": "integer",
-                    "example": 4900
+                    "example": 3900
                   },
                   "yearly": {
                     "type": "integer",
-                    "example": 49000
+                    "example": 39000
                   },
                   "currency": {
                     "type": "string",
@@ -34676,13 +35510,14 @@
                   "contacts",
                   "segments",
                   "broadcasts",
+                  "validation_checks_included",
                   "domains",
                   "members"
                 ],
                 "properties": {
                   "emails": {
                     "type": "integer",
-                    "example": 300000,
+                    "example": 200000,
                     "description": "Emails a month"
                   },
                   "contacts": {
@@ -34697,6 +35532,11 @@
                     "type": "integer",
                     "example": 200,
                     "description": "Broadcasts a month"
+                  },
+                  "validation_checks_included": {
+                    "type": "integer",
+                    "example": 500,
+                    "description": "Included mailbox checks per month"
                   },
                   "domains": {
                     "type": [
@@ -36428,7 +37268,7 @@
           }
         }
       },
-      "EmailValidation": {
+      "EmailValidationItem": {
         "type": "object",
         "required": [
           "object",
@@ -36575,12 +37415,232 @@
               "ses"
             ],
             "example": "ses",
-            "description": "local: our free checks answered. cache: free, within 30 days of this team's own paid check of the address (repeats do not extend it). ses: a paid check now."
+            "description": "local covers free syntax, disposable and DNS checks and hard bounces on your team's list in the last 90 days (mailbox low). cache is a free repeat within 30 days of this team's mailbox check. Repeats do not extend it. ses is a new mailbox check."
           },
           "credits_used": {
             "type": "integer",
-            "example": 15,
-            "description": "Email credits this address used: 15 for a paid check, else 0"
+            "example": 0,
+            "description": "15 credits for an extra mailbox check, 0 for an included, free or refunded check"
+          }
+        }
+      },
+      "EmailValidation": {
+        "type": "object",
+        "required": [
+          "object",
+          "email",
+          "result",
+          "checks",
+          "did_you_mean",
+          "source",
+          "credits_used",
+          "included_remaining"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "example": "email_validation"
+          },
+          "email": {
+            "type": "string",
+            "example": "jane@example.org",
+            "description": "The address as checked: trimmed and in lower case"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "deliverable",
+              "risky",
+              "undeliverable",
+              "unknown"
+            ],
+            "description": "deliverable: send to it. risky: it may bounce, or is disposable or random input. undeliverable: it will not receive mail. unknown: no answer.",
+            "example": "deliverable"
+          },
+          "checks": {
+            "type": "object",
+            "required": [
+              "syntax",
+              "dns",
+              "mailbox",
+              "role",
+              "disposable",
+              "random"
+            ],
+            "example": {
+              "syntax": "high",
+              "dns": "high",
+              "mailbox": "high",
+              "role": "low",
+              "disposable": "low",
+              "random": "low"
+            },
+            "properties": {
+              "syntax": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The address has valid syntax. Confidence high, medium or low; null when it was not checked."
+              },
+              "dns": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The domain has DNS records that take mail. Confidence high, medium or low; null when it was not checked."
+              },
+              "mailbox": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The mailbox exists. Confidence high, medium or low; null when it was not checked."
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "A role address such as info@ or support@. Confidence high, medium or low; null when it was not checked."
+              },
+              "disposable": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "A disposable (throwaway) mailbox. Confidence high, medium or low; null when it was not checked."
+              },
+              "random": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "The address looks randomly generated. Confidence high, medium or low; null when it was not checked."
+              }
+            }
+          },
+          "did_you_mean": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": null,
+            "description": "The address with a common domain typo fixed, such as gmial.com to gmail.com"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "cache",
+              "ses"
+            ],
+            "example": "ses",
+            "description": "local covers free syntax, disposable and DNS checks and hard bounces on your team's list in the last 90 days (mailbox low). cache is a free repeat within 30 days of this team's mailbox check. Repeats do not extend it. ses is a new mailbox check."
+          },
+          "credits_used": {
+            "type": "integer",
+            "example": 0,
+            "description": "15 credits for an extra mailbox check, 0 for an included, free or refunded check"
+          },
+          "included_remaining": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 49,
+            "description": "Included mailbox checks left for this team in the current UTC month"
+          }
+        }
+      },
+      "EmailValidationEstimate": {
+        "type": "object",
+        "required": [
+          "object",
+          "total",
+          "free_answers",
+          "needs_mailbox_check",
+          "included_remaining",
+          "credits_estimate"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "email_validation_estimate"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Distinct addresses after trimming and lowercasing"
+          },
+          "free_answers": {
+            "type": "object",
+            "required": [
+              "local",
+              "cache"
+            ],
+            "properties": {
+              "local": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cache": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "needs_mailbox_check": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Addresses still needing SES, including checks covered by the plan"
+          },
+          "included_remaining": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 49,
+            "description": "Included mailbox checks left for this team in the current UTC month"
+          },
+          "credits_estimate": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "15 credits per mailbox check beyond the current included balance"
           }
         }
       },
@@ -36590,7 +37650,8 @@
           "object",
           "has_more",
           "data",
-          "credits_used"
+          "credits_used",
+          "included_remaining"
         ],
         "properties": {
           "object": {
@@ -36604,12 +37665,18 @@
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/EmailValidation"
+              "$ref": "#/components/schemas/EmailValidationItem"
             }
+          },
+          "included_remaining": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 49,
+            "description": "Included mailbox checks left for this team in the current UTC month"
           },
           "credits_used": {
             "type": "integer",
-            "example": 30,
+            "example": 0,
             "description": "Email credits the whole batch used"
           }
         }

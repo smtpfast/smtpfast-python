@@ -131,6 +131,10 @@ class EmailsResource(_SyncResource):
         """Validate up to 100 addresses. `POST /v1/emails/validate/batch`"""
         return self._core.request("POST", "/v1/emails/validate/batch", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
 
+    def estimate_validation(self, params: EstimateEmailValidationParams, *, options: RequestOptions | None = None) -> EmailValidationEstimate:
+        """Estimate the cost of a validation batch. `POST /v1/emails/validate/estimate`"""
+        return self._core.request("POST", "/v1/emails/validate/estimate", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
 
 class InboxesThreadsNotesResource(_SyncResource):
     """`client.inboxes.threads.notes`"""
@@ -363,6 +367,22 @@ class ContactPropertiesResource(_SyncResource):
         return self._core.request("DELETE", "/v1/contact-properties/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class ContactsImportsResource(_SyncResource):
+    """`client.contacts.imports`"""
+
+    def list(self, *, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ListContactImportsResponse:
+        """List contact imports. `GET /v1/contacts/imports`"""
+        return self._core.request("GET", "/v1/contacts/imports", path_params=None, query={"limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
+
+    def get(self, id: str, *, options: RequestOptions | None = None) -> ContactImportJob:
+        """Get a contact import. `GET /v1/contacts/imports/{id}`"""
+        return self._core.request("GET", "/v1/contacts/imports/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    def cancel(self, id: str, *, options: RequestOptions | None = None) -> ContactImportJob:
+        """Cancel a contact import. `POST /v1/contacts/imports/{id}/cancel`"""
+        return self._core.request("POST", "/v1/contacts/imports/{id}/cancel", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
 class ContactsSegmentsResource(_SyncResource):
     """`client.contacts.segments`"""
 
@@ -396,6 +416,7 @@ class ContactsResource(_SyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.imports = ContactsImportsResource(core)
         self.segments = ContactsSegmentsResource(core)
         self.topics = ContactsTopicsResource(core)
 
@@ -698,9 +719,9 @@ class AutomationsResource(_SyncResource):
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
-    def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+    def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
         """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
-        return self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+        return self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
 
     def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
@@ -1300,6 +1321,10 @@ class AsyncEmailsResource(_AsyncResource):
         """Validate up to 100 addresses. `POST /v1/emails/validate/batch`"""
         return await self._core.request("POST", "/v1/emails/validate/batch", path_params=None, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
 
+    async def estimate_validation(self, params: EstimateEmailValidationParams, *, options: RequestOptions | None = None) -> EmailValidationEstimate:
+        """Estimate the cost of a validation batch. `POST /v1/emails/validate/estimate`"""
+        return await self._core.request("POST", "/v1/emails/validate/estimate", path_params=None, query=None, body=params, options=options)  # type: ignore[no-any-return]
+
 
 class AsyncInboxesThreadsNotesResource(_AsyncResource):
     """`client.inboxes.threads.notes`"""
@@ -1532,6 +1557,22 @@ class AsyncContactPropertiesResource(_AsyncResource):
         return await self._core.request("DELETE", "/v1/contact-properties/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
 
+class AsyncContactsImportsResource(_AsyncResource):
+    """`client.contacts.imports`"""
+
+    async def list(self, *, limit: int | None = None, page: int | None = None, options: RequestOptions | None = None) -> ListContactImportsResponse:
+        """List contact imports. `GET /v1/contacts/imports`"""
+        return await self._core.request("GET", "/v1/contacts/imports", path_params=None, query={"limit": limit, "page": page}, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def get(self, id: str, *, options: RequestOptions | None = None) -> ContactImportJob:
+        """Get a contact import. `GET /v1/contacts/imports/{id}`"""
+        return await self._core.request("GET", "/v1/contacts/imports/{id}", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+    async def cancel(self, id: str, *, options: RequestOptions | None = None) -> ContactImportJob:
+        """Cancel a contact import. `POST /v1/contacts/imports/{id}/cancel`"""
+        return await self._core.request("POST", "/v1/contacts/imports/{id}/cancel", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
+
+
 class AsyncContactsSegmentsResource(_AsyncResource):
     """`client.contacts.segments`"""
 
@@ -1565,6 +1606,7 @@ class AsyncContactsResource(_AsyncResource):
 
     def __init__(self, core: Any) -> None:
         super().__init__(core)
+        self.imports = AsyncContactsImportsResource(core)
         self.segments = AsyncContactsSegmentsResource(core)
         self.topics = AsyncContactsTopicsResource(core)
 
@@ -1867,9 +1909,9 @@ class AsyncAutomationsResource(_AsyncResource):
         """Archive an automation. `POST /v1/automations/{id}/archive`"""
         return await self._core.request("POST", "/v1/automations/{id}/archive", path_params={"id": id}, query=None, body=None, options=options)  # type: ignore[no-any-return]
 
-    async def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
+    async def send_step_test(self, id: str, key: str, params: SendAutomationStepTestParams, *, idempotency_key: str | None = None, options: RequestOptions | None = None) -> SendAutomationStepTestResponse:
         """Send a test of an automation email step. `POST /v1/automations/{id}/steps/{key}/test`"""
-        return await self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, options=options)  # type: ignore[no-any-return]
+        return await self._core.request("POST", "/v1/automations/{id}/steps/{key}/test", path_params={"id": id, "key": key}, query=None, body=params, idempotent=True, idempotency_key=idempotency_key, options=options)  # type: ignore[no-any-return]
 
     async def get_metrics(self, id: str, *, from_: str | None = None, to: str | None = None, version: int | None = None, options: RequestOptions | None = None) -> AutomationMetrics:
         """Get automation metrics. `GET /v1/automations/{id}/metrics`"""
