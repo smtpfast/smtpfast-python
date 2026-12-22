@@ -713,6 +713,27 @@ Success = TypedDict(
 )
 
 
+ContactImportJob = TypedDict(
+    "ContactImportJob",
+    {
+        "object": Literal["contact_import_job"],
+        "id": str,
+        "source": Literal["mailchimp", "substack", "beehiiv"],
+        "status": Literal["queued", "running", "done", "failed", "canceled"],
+        "total": int,
+        "processed": int,
+        "created": int,
+        "updated": int,
+        "skipped": int,
+        "suppressed": int,
+        "error": Union[str, None],
+        "created_at": str,
+        "updated_at": str,
+        "finished_at": Union[str, None],
+    },
+)
+
+
 ContactCreated = TypedDict(
     "ContactCreated",
     {
@@ -1728,7 +1749,10 @@ AddDomainRequest = TypedDict(
     "AddDomainRequest",
     {
         "domain": str,
-        "region": NotRequired[Literal["eu-west-2", "eu-central-1"]],
+        "region": NotRequired[Literal["eu-west-2", "eu-central-1", "us-east-1", "ap-northeast-1"]],
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
     },
 )
 
@@ -1748,6 +1772,9 @@ DomainListItem = TypedDict(
         "dkim_mode": NotRequired[Literal["easy", "byo"]],
         "verified_at": Union[str, None],
         "created_at": str,
+        "open_tracking": bool,
+        "click_tracking": bool,
+        "transactional_tracking": bool,
         "receiving_enabled": bool,
         "receiving_status": str,
     },
@@ -1830,7 +1857,7 @@ DomainProvider = TypedDict(
 )
 
 
-# POST /v1/domains returns id, domain, region, status, dns_records and created_at. GET /v1/domains/{id} adds the verification detail, a live DNS check o
+# POST /v1/domains returns id, domain, region, status, tracking settings, dns_records and created_at. GET /v1/domains/{id} adds the verification detail,
 Domain = TypedDict(
     "Domain",
     {
@@ -1851,6 +1878,9 @@ Domain = TypedDict(
         "dmarc_status": NotRequired[str],
         "mail_from_status": NotRequired[str],
         "mail_from_domain": NotRequired[Union[str, None]],
+        "open_tracking": bool,
+        "click_tracking": bool,
+        "transactional_tracking": bool,
         "feedback_forwarding": NotRequired[bool],
         "verified_at": NotRequired[Union[str, None]],
         "region": str,
@@ -2109,6 +2139,16 @@ UsageDomains = TypedDict(
 )
 
 
+# Mailbox checks reset with the monthly email allowance.
+UsageEmailValidations = TypedDict(
+    "UsageEmailValidations",
+    {
+        "included_limit": int,
+        "included_remaining": int,
+    },
+)
+
+
 UsageEmailsCredits = TypedDict(
     "UsageEmailsCredits",
     {
@@ -2177,6 +2217,7 @@ Usage = TypedDict(
     "Usage",
     {
         "object": str,
+        "email_validations": UsageEmailValidations,
         "emails": UsageEmails,
         "contacts": UsageContacts,
         "segments": UsageSegments,
@@ -2399,6 +2440,7 @@ BillingNextTierLimits = TypedDict(
         "contacts": int,
         "segments": int,
         "broadcasts": int,
+        "validation_checks_included": int,
         "domains": Union[int, None],
         "members": int,
     },
@@ -2416,7 +2458,7 @@ BillingNextTierPrice = TypedDict(
 )
 
 
-# The plan above this one, with its price and limits; null on the top plan
+# The next available plan for this billing interval, with its price and limits. Null when there is no larger plan.
 BillingNextTier = TypedDict(
     "BillingNextTier",
     {
@@ -2480,6 +2522,8 @@ BillingUsageDomains = TypedDict(
 BillingUsageEmailValidations = TypedDict(
     "BillingUsageEmailValidations",
     {
+        "included_limit": int,
+        "included_remaining": int,
         "checks": int,
         "paid_checks": int,
         "credits_used": int,
@@ -3056,6 +3100,33 @@ AutomationMetrics = TypedDict(
 )
 
 
+EmailValidationItemChecks = TypedDict(
+    "EmailValidationItemChecks",
+    {
+        "syntax": Union[Literal["high", "medium", "low"], None],
+        "dns": Union[Literal["high", "medium", "low"], None],
+        "mailbox": Union[Literal["high", "medium", "low"], None],
+        "role": Union[Literal["high", "medium", "low"], None],
+        "disposable": Union[Literal["high", "medium", "low"], None],
+        "random": Union[Literal["high", "medium", "low"], None],
+    },
+)
+
+
+EmailValidationItem = TypedDict(
+    "EmailValidationItem",
+    {
+        "object": str,
+        "email": str,
+        "result": Literal["deliverable", "risky", "undeliverable", "unknown"],
+        "checks": EmailValidationItemChecks,
+        "did_you_mean": Union[str, None],
+        "source": Literal["local", "cache", "ses"],
+        "credits_used": int,
+    },
+)
+
+
 EmailValidationChecks = TypedDict(
     "EmailValidationChecks",
     {
@@ -3079,6 +3150,29 @@ EmailValidation = TypedDict(
         "did_you_mean": Union[str, None],
         "source": Literal["local", "cache", "ses"],
         "credits_used": int,
+        "included_remaining": int,
+    },
+)
+
+
+EmailValidationEstimateFreeAnswers = TypedDict(
+    "EmailValidationEstimateFreeAnswers",
+    {
+        "local": int,
+        "cache": int,
+    },
+)
+
+
+EmailValidationEstimate = TypedDict(
+    "EmailValidationEstimate",
+    {
+        "object": Literal["email_validation_estimate"],
+        "total": int,
+        "free_answers": EmailValidationEstimateFreeAnswers,
+        "needs_mailbox_check": int,
+        "included_remaining": int,
+        "credits_estimate": int,
     },
 )
 
@@ -3088,7 +3182,8 @@ EmailValidationList = TypedDict(
     {
         "object": str,
         "has_more": bool,
-        "data": list[EmailValidation],
+        "data": list[EmailValidationItem],
+        "included_remaining": int,
         "credits_used": int,
     },
 )
@@ -3455,6 +3550,14 @@ ValidateEmailParams = TypedDict(
 
 ValidateEmailBatchParams = TypedDict(
     "ValidateEmailBatchParams",
+    {
+        "emails": list[str],
+    },
+)
+
+
+EstimateEmailValidationParams = TypedDict(
+    "EstimateEmailValidationParams",
     {
         "emails": list[str],
     },
@@ -3994,6 +4097,16 @@ DeleteContactsParams = TypedDict(
 DeleteContactsResponse: TypeAlias = dict[str, Any]
 
 
+ListContactImportsResponse = TypedDict(
+    "ListContactImportsResponse",
+    {
+        "object": str,
+        "has_more": bool,
+        "data": list[ContactImportJob],
+    },
+)
+
+
 GetCapabilitiesResponseAccount = TypedDict(
     "GetCapabilitiesResponseAccount",
     {
@@ -4091,7 +4204,7 @@ RedeemActivationInviteResponse = TypedDict(
 CreateActivationCheckoutParams = TypedDict(
     "CreateActivationCheckoutParams",
     {
-        "plan": Literal["starter", "growth", "scale"],
+        "plan": Literal["starter", "growth", "scale", "scale_500k", "scale_1m"],
         "interval": NotRequired[Literal["monthly", "yearly"]],
     },
 )
@@ -4155,7 +4268,7 @@ RevokeTeamInviteResponse: TypeAlias = dict[str, Any]
 CreateBillingCheckoutParams = TypedDict(
     "CreateBillingCheckoutParams",
     {
-        "plan": Literal["starter", "growth", "scale"],
+        "plan": Literal["starter", "growth", "scale", "scale_500k", "scale_1m"],
         "interval": NotRequired[Literal["monthly", "yearly"]],
     },
 )
@@ -4378,6 +4491,9 @@ ListDomainsResponse = TypedDict(
 UpdateDomainReceivingParams = TypedDict(
     "UpdateDomainReceivingParams",
     {
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
         "receiving_enabled": NotRequired[bool],
         "feedback_forwarding": NotRequired[bool],
     },
@@ -4389,6 +4505,9 @@ UpdateDomainReceivingResponse = TypedDict(
     {
         "id": NotRequired[str],
         "receiving": NotRequired[DomainReceiving],
+        "open_tracking": NotRequired[bool],
+        "click_tracking": NotRequired[bool],
+        "transactional_tracking": NotRequired[bool],
         "feedback_forwarding": NotRequired[bool],
     },
 )
